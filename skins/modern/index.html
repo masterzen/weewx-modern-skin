@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Weather</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="station">
+      <div class="station-name" id="station-name">Weather station</div>
+      <div class="station-info" id="station-info"></div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#now" data-view="now">Now</a>
+      <a href="#charts" data-view="charts">Charts</a>
+      <a href="#history" data-view="history">History</a>
+      <a href="#records" data-view="records">Records</a>
+      <a href="#noaa" data-view="noaa">NOAA reports</a>
+    </nav>
+    <div class="live" id="live-status" aria-live="polite"><span class="dot"></span><span class="text">Loading…</span></div>
+  </header>
+
+  <main>
+    <!-- Now -->
+    <section id="view-now" class="view" hidden>
+      <div class="now-top">
+        <div class="card hero">
+          <div class="label">Temperature</div>
+          <div class="hero-main">
+            <div class="big" id="now-temp">–</div>
+            <div class="hero-side">
+              <span>Feels like <b id="now-feels">–</b></span>
+              <span>Dew point <b id="now-dew">–</b></span>
+            </div>
+          </div>
+          <div class="chips" id="now-chips"></div>
+          <div class="range">
+            <div class="range-labels"><span id="now-lo"></span><span id="now-hi"></span></div>
+            <div class="range-bar"><div class="range-fill"></div><div class="range-mark" id="now-mark"></div></div>
+            <div class="muted small" id="now-typical"></div>
+          </div>
+        </div>
+        <div class="tiles" id="now-tiles"></div>
+      </div>
+
+      <div class="card charts-card">
+        <div class="charts-head">
+          <div>
+            <h2 id="now-range-title">Last 24 hours</h2>
+            <div class="muted small">Drag across a chart to zoom in · hover to read every chart at that time</div>
+          </div>
+          <div class="range-controls" data-range-controls="now"></div>
+        </div>
+        <div class="chart-stack" id="now-charts"></div>
+        <details class="more" id="now-more">
+          <summary>Sun, UV, evapotranspiration and indoors</summary>
+          <div class="chart-stack" id="now-charts-more"></div>
+        </details>
+      </div>
+
+      <div class="now-bottom">
+        <div class="card">
+          <div class="card-head"><h2>Wind rose</h2><span class="muted small" id="rose-period">last 30 days</span></div>
+          <div id="rose"></div>
+          <div class="rose-legend small" id="rose-legend"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 id="thisday-title">This day, every year</h2><span class="muted small">high · low · rain</span></div>
+          <div id="thisday" class="thisday"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Sky</h2></div>
+          <div id="sky"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section id="view-charts" class="view" hidden>
+      <div class="card charts-card">
+        <div class="charts-head">
+          <div>
+            <h2 id="charts-range-title"></h2>
+            <div class="muted small" id="charts-resolution"></div>
+          </div>
+          <div class="range-controls" data-range-controls="charts"></div>
+        </div>
+        <form class="date-pick" id="date-pick">
+          <label>From <input type="date" id="pick-from" required></label>
+          <label>to <input type="date" id="pick-to" required></label>
+          <button type="submit">Show</button>
+        </form>
+        <div class="chart-stack tall" id="charts-all"></div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section id="view-history" class="view" hidden>
+      <div class="history-head">
+        <h1 id="history-title"></h1>
+        <div class="pills" id="history-years" role="group" aria-label="Year"></div>
+      </div>
+      <div class="summary" id="history-summary"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Every day</h2>
+          <div class="pills small-pills" id="calendar-measures" role="group" aria-label="Measure"></div>
+        </div>
+        <div class="calendar-wrap"><div id="calendar"></div></div>
+        <div class="calendar-legend small" id="calendar-legend"></div>
+      </div>
+      <div class="history-row">
+        <div class="card">
+          <div class="card-head"><h2>Temperature by month</h2><span class="muted small" id="tmonth-legend"></span></div>
+          <div id="temp-months"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Rain by month</h2><span class="muted small" id="rmonth-legend"></span></div>
+          <div id="rain-months"></div>
+          <div class="small" id="rain-months-note"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Rain by year</h2></div>
+        <div id="rain-years"></div>
+      </div>
+    </section>
+
+    <!-- Records -->
+    <section id="view-records" class="view" hidden>
+      <div class="card">
+        <div class="card-head"><h2 id="records-title">Station records</h2></div>
+        <div class="table-wrap"><table class="table" id="records-all"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Year by year</h2></div>
+        <div class="table-wrap"><table class="table compact" id="records-years"></table></div>
+      </div>
+    </section>
+
+    <!-- NOAA -->
+    <section id="view-noaa" class="view" hidden>
+      <div class="noaa">
+        <div class="card noaa-list" id="noaa-list"></div>
+        <div class="card noaa-text"><pre id="noaa-text">Pick a month or a year.</pre></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot small muted" id="foot"></footer>
+</div>
+<script src="vendor/uPlot.iife.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

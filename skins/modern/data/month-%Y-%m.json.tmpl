@@ -1,0 +1,21 @@
+#encoding UTF-8
+## One month, by the hour: what the charts use for ranges of a few days to a
+## few months.
+#import json
+## (key, observation, aggregate, decimals)
+#set $hourly = [('outTemp', 'outTemp', 'avg', 1), ('outTemp_min', 'outTemp', 'min', 1), ('outTemp_max', 'outTemp', 'max', 1), ('dewpoint', 'dewpoint', 'avg', 1), ('appTemp', 'appTemp', 'avg', 1), ('outHumidity', 'outHumidity', 'avg', 0), ('barometer', 'barometer', 'avg', 1), ('windSpeed', 'windSpeed', 'avg', 1), ('windGust', 'windGust', 'max', 1), ('windDir', 'windvec', 'vecdir', 0), ('rain', 'rain', 'sum', 1), ('rainRate', 'rainRate', 'max', 1), ('radiation', 'radiation', 'avg', 0), ('UV', 'UV', 'max', 1), ('ET', 'ET', 'sum', 2), ('inTemp', 'inTemp', 'avg', 1), ('inHumidity', 'inHumidity', 'avg', 0)]
+#set $times = None
+{
+  "month": $json.dumps($month.start.format("%Y-%m")),
+  "interval": 3600,
+  "series": {
+#for ($key, $obs, $agg, $nd) in $hourly
+#set $s = $getattr($month, $obs).series(aggregate_type=$agg, aggregate_interval=3600, time_series='start').round($nd)
+#if $times is None
+#set $times = $s.start.json()
+#end if
+    "$key": $s.data.json(),
+#end for
+    "t": $times
+  }
+}

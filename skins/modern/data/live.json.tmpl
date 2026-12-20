@@ -1,0 +1,80 @@
+#encoding UTF-8
+## Written every archive interval: what the "Now" page needs.
+##
+## Only database columns go into the series: weewx then aggregates them in a
+## few SQL queries. Anything else (an XType computed on the fly) would make
+## it scan every archive record of the period.
+#import json
+#set $now = $current.dateTime.raw
+#set $recent = $span(hour_delta=6)
+#set $two_days = $span(hour_delta=48)
+## (key, observation, aggregate, decimals)
+#set $raw_obs = [('outTemp', 'outTemp', None, 1), ('dewpoint', 'dewpoint', None, 1), ('appTemp', 'appTemp', None, 1), ('outHumidity', 'outHumidity', None, 0), ('barometer', 'barometer', None, 1), ('windSpeed', 'windSpeed', None, 1), ('windGust', 'windGust', None, 1), ('windDir', 'windDir', None, 0), ('rain', 'rain', None, 1), ('rainRate', 'rainRate', None, 1), ('radiation', 'radiation', None, 0), ('UV', 'UV', None, 1), ('ET', 'ET', None, 2), ('inTemp', 'inTemp', None, 1), ('inHumidity', 'inHumidity', None, 0)]
+#set $agg_obs = [('outTemp', 'outTemp', 'avg', 1), ('dewpoint', 'dewpoint', 'avg', 1), ('appTemp', 'appTemp', 'avg', 1), ('outHumidity', 'outHumidity', 'avg', 0), ('barometer', 'barometer', 'avg', 1), ('windSpeed', 'windSpeed', 'avg', 1), ('windGust', 'windGust', 'max', 1), ('windDir', 'windvec', 'vecdir', 0), ('rain', 'rain', 'sum', 1), ('rainRate', 'rainRate', 'max', 1), ('radiation', 'radiation', 'avg', 0), ('UV', 'UV', 'max', 1), ('ET', 'ET', 'sum', 2), ('inTemp', 'inTemp', 'avg', 1), ('inHumidity', 'inHumidity', 'avg', 0)]
+#set $current_obs = [('outTemp', 1), ('appTemp', 1), ('dewpoint', 1), ('heatindex', 1), ('windchill', 1), ('outHumidity', 0), ('barometer', 1), ('windSpeed', 1), ('windDir', 0), ('windGust', 1), ('windGustDir', 0), ('rainRate', 1), ('radiation', 0), ('UV', 1), ('ET', 2), ('inTemp', 1), ('inHumidity', 0), ('cloudbase', 0)]
+#def series($tspan, $items, $interval)
+#set $times = None
+#for ($key, $obs, $agg, $nd) in $items
+#set $s = $getattr($tspan, $obs).series(aggregate_type=$agg, aggregate_interval=$interval, time_series='start').round($nd)
+#if $times is None
+#set $times = $s.start.json()
+#end if
+      "$key": $s.data.json(),
+#end for
+      "t": $times
+#end def
+#def stat($tspan, $obs, $nd)
+{"min": $getattr($tspan, $obs).min.round($nd).json(), "mintime": $getattr($tspan, $obs).mintime.json(), "max": $getattr($tspan, $obs).max.round($nd).json(), "maxtime": $getattr($tspan, $obs).maxtime.json()}#slurp
+#end def
+{
+  "generated": $now,
+  "interval": $current.interval.raw,
+  "current": {
+#for ($obs, $nd) in $current_obs
+    "$obs": $getattr($current, $obs).round($nd).json(),
+#end for
+    "windDirCompass": $json.dumps(str($current.windDir.ordinal_compass)),
+    "dateTime": $now
+  },
+  "trend": {
+    "outTemp_1h": $trend(time_delta=3600).outTemp.round(1).json(),
+    "outHumidity_1h": $trend(time_delta=3600).outHumidity.round(0).json(),
+    "barometer_3h": $trend(time_delta=10800).barometer.round(1).json(),
+    "inTemp_1h": $trend(time_delta=3600).inTemp.round(1).json()
+  },
+  "today": {
+#for ($obs, $nd) in [('outTemp', 1), ('appTemp', 1), ('dewpoint', 1), ('outHumidity', 0), ('barometer', 1), ('inTemp', 1), ('inHumidity', 0)]
+    "$obs": $stat($day, $obs, $nd),
+#end for
+    "windGust": {"max": $day.windGust.max.round(1).json(), "maxtime": $day.windGust.maxtime.json()},
+    "windSpeed": {"avg": $day.windSpeed.avg.round(1).json()},
+    "rainRate": {"max": $day.rainRate.max.round(1).json(), "maxtime": $day.rainRate.maxtime.json()},
+    "radiation": {"max": $day.radiation.max.round(0).json(), "maxtime": $day.radiation.maxtime.json()},
+    "UV": {"max": $day.UV.max.round(1).json(), "maxtime": $day.UV.maxtime.json()},
+    "rain": {"sum": $day.rain.sum.round(1).json()},
+    "ET": {"sum": $day.ET.sum.round(2).json()}
+  },
+  "totals": {
+    "rain_yesterday": $yesterday.rain.sum.round(1).json(),
+    "rain_month": $month.rain.sum.round(1).json(),
+    "rain_year": $year.rain.sum.round(1).json(),
+    "ET_month": $month.ET.sum.round(1).json(),
+    "ET_year": $year.ET.sum.round(1).json()
+  },
+  "almanac": {
+    "sunrise": $almanac.sunrise.json(),
+    "sunset": $almanac.sunset.json(),
+    "sunrise_yesterday": $almanac(almanac_time=$now - 86400).sunrise.json(),
+    "sunset_yesterday": $almanac(almanac_time=$now - 86400).sunset.json(),
+    "moon_phase": $json.dumps(str($almanac.moon_phase)),
+    "moon_fullness": $json.dumps($almanac.moon_fullness)
+  },
+  "recent": {
+    "interval": $current.interval.raw,
+$series($recent, $raw_obs, None)
+  },
+  "two_days": {
+    "interval": 300,
+$series($two_days, $agg_obs, 300)
+  }
+}

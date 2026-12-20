@@ -1,0 +1,43 @@
+#encoding UTF-8
+## About the station and what files exist. Rendered after the month and
+## year summaries, so $SummaryByMonth and $SummaryByYear list them all.
+#import json
+#set $unit_obs = ['outTemp', 'dewpoint', 'appTemp', 'outHumidity', 'barometer', 'windSpeed', 'windGust', 'rain', 'rainRate', 'radiation', 'UV', 'ET', 'inTemp', 'inHumidity', 'cloudbase']
+## (key, observation, aggregate, decimals): all-time records, with when
+#set $records = [('outTemp_max', 'outTemp', 'max', 1), ('outTemp_min', 'outTemp', 'min', 1), ('windGust_max', 'windGust', 'max', 1), ('rain_maxsum', 'rain', 'maxsum', 1), ('rainRate_max', 'rainRate', 'max', 1), ('barometer_max', 'barometer', 'max', 1), ('barometer_min', 'barometer', 'min', 1), ('radiation_max', 'radiation', 'max', 0), ('UV_max', 'UV', 'max', 1), ('outHumidity_min', 'outHumidity', 'min', 0), ('inTemp_max', 'inTemp', 'max', 1), ('inTemp_min', 'inTemp', 'min', 1)]
+#set $suspect = $Extras.get('suspect', {})
+{
+  "generated": $current.dateTime.raw,
+  "skin_version": $json.dumps($SKIN_VERSION),
+  "weewx_version": $json.dumps($station.version),
+  "station": {
+    "location": $json.dumps(str($station.location)),
+    "hardware": $json.dumps(str($station.hardware)),
+    "latitude": $station.stn_info.latitude_f,
+    "longitude": $station.stn_info.longitude_f,
+    "altitude": $station.altitude.round(0).json(),
+    "altitude_unit": $json.dumps(str($unit.label.altitude).strip())
+  },
+  "timezone": $json.dumps($Extras.get('timezone', '')),
+  "first": $alltime.start.json(),
+  "units": {
+#for $obs in $unit_obs
+    "$obs": $json.dumps(str($getattr($unit.label, $obs)).strip()),
+#end for
+    "_": null
+  },
+  "suspect": {
+#for $key in $suspect
+    "$key": $suspect[$key],
+#end for
+    "_": null
+  },
+  "months": $json.dumps(list($SummaryByMonth)),
+  "years": $json.dumps(list($SummaryByYear)),
+  "records": {
+#for ($key, $obs, $agg, $nd) in $records
+    "$key": {"value": $getattr($getattr($alltime, $obs), $agg).round($nd).json(), "time": $getattr($getattr($alltime, $obs), $agg + 'time').json()},
+#end for
+    "_": null
+  }
+}

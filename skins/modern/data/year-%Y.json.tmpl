@@ -1,0 +1,33 @@
+#encoding UTF-8
+## One year, by the day: the charts for long ranges, the History page and
+## the year's records.
+#import json
+## (key, observation, aggregate, decimals)
+#set $daily = [('outTemp', 'outTemp', 'avg', 1), ('outTemp_min', 'outTemp', 'min', 1), ('outTemp_max', 'outTemp', 'max', 1), ('dewpoint', 'dewpoint', 'avg', 1), ('appTemp_min', 'appTemp', 'min', 1), ('appTemp_max', 'appTemp', 'max', 1), ('outHumidity', 'outHumidity', 'avg', 0), ('outHumidity_min', 'outHumidity', 'min', 0), ('outHumidity_max', 'outHumidity', 'max', 0), ('barometer', 'barometer', 'avg', 1), ('barometer_min', 'barometer', 'min', 1), ('barometer_max', 'barometer', 'max', 1), ('windSpeed', 'windSpeed', 'avg', 1), ('windGust', 'windGust', 'max', 1), ('windDir', 'windvec', 'vecdir', 0), ('rain', 'rain', 'sum', 1), ('rainRate', 'rainRate', 'max', 1), ('radiation', 'radiation', 'avg', 0), ('radiation_max', 'radiation', 'max', 0), ('UV', 'UV', 'max', 1), ('ET', 'ET', 'sum', 2), ('inTemp', 'inTemp', 'avg', 1), ('inTemp_min', 'inTemp', 'min', 1), ('inTemp_max', 'inTemp', 'max', 1), ('inHumidity', 'inHumidity', 'avg', 0)]
+## (key, observation, aggregate, decimals): the year's records, with when
+#set $records = [('outTemp_max', 'outTemp', 'max', 1), ('outTemp_min', 'outTemp', 'min', 1), ('windGust_max', 'windGust', 'max', 1), ('rain_maxsum', 'rain', 'maxsum', 1), ('rainRate_max', 'rainRate', 'max', 1), ('barometer_max', 'barometer', 'max', 1), ('barometer_min', 'barometer', 'min', 1), ('radiation_max', 'radiation', 'max', 0), ('UV_max', 'UV', 'max', 1), ('outHumidity_min', 'outHumidity', 'min', 0), ('inTemp_max', 'inTemp', 'max', 1), ('inTemp_min', 'inTemp', 'min', 1)]
+#set $times = None
+{
+  "year": $json.dumps($year.start.format("%Y")),
+  "interval": "day",
+  "totals": {
+    "rain": $year.rain.sum.round(1).json(),
+    "ET": $year.ET.sum.round(1).json()
+  },
+  "records": {
+#for ($key, $obs, $agg, $nd) in $records
+    "$key": {"value": $getattr($getattr($year, $obs), $agg).round($nd).json(), "time": $getattr($getattr($year, $obs), $agg + 'time').json()},
+#end for
+    "_": null
+  },
+  "series": {
+#for ($key, $obs, $agg, $nd) in $daily
+#set $s = $getattr($year, $obs).series(aggregate_type=$agg, aggregate_interval='day', time_series='start').round($nd)
+#if $times is None
+#set $times = $s.start.json()
+#end if
+    "$key": $s.data.json(),
+#end for
+    "t": $times
+  }
+}
