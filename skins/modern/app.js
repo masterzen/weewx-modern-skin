@@ -109,12 +109,15 @@
     return dtfCache.get(key);
   }
   const fTime = (ts) => dtf({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ts * 1000);
+  // With seconds, where the data has them (highs, lows and records come from
+  // the 2-second loop packets).
+  const fTimeS = (ts) => dtf({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(ts * 1000);
   const fDayShort = (ts) => dtf({ weekday: 'short', day: '2-digit', month: '2-digit' }).format(ts * 1000).replace(',', '');
   const fDate = (ts) => dtf({ day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000);
   const fDateShort = (ts) => dtf({ day: '2-digit', month: '2-digit' }).format(ts * 1000);
   const fDayMonth = (ts) => dtf({ day: 'numeric', month: 'long' }).format(ts * 1000);
   const fMonthYear = (ts) => dtf({ month: 'short', year: 'numeric' }).format(ts * 1000);
-  const fDateTime = (ts) => fDate(ts) + ' ' + fTime(ts);
+  const fDateTime = (ts) => fDate(ts) + ' ' + fTimeS(ts);
 
   // Calendar fields of a timestamp, in the station's time zone.
   function dayInfo(ts) {
@@ -745,7 +748,7 @@
     const L = S.live, c = L.current, today = L.today;
     const tUnit = S.units.outTemp || '';
 
-    $('#now-when').textContent = dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(L.generated * 1000) + ', ' + fTime(L.generated);
+    $('#now-when').textContent = dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(L.generated * 1000) + ', ' + fTimeS(L.generated);
     $('#now-temp').replaceChildren(fmt(c.outTemp, 1), el('span', { class: 'unit', text: tUnit }));
     $('#now-feels').textContent = withUnit(c.appTemp, 'appTemp');
     $('#now-dew').textContent = withUnit(c.dewpoint, 'dewpoint');
@@ -766,8 +769,8 @@
     $('#now-chips').replaceChildren(...chips);
 
     const lo = today.outTemp.min, hi = today.outTemp.max;
-    $('#now-lo').replaceChildren('Today low ', el('b', { class: 'lo', text: withUnit(lo, 'outTemp') }), isNum(lo) ? ' at ' + fTime(today.outTemp.mintime) : '');
-    $('#now-hi').replaceChildren('high ', el('b', { class: 'hi', text: withUnit(hi, 'outTemp') }), isNum(hi) ? ' at ' + fTime(today.outTemp.maxtime) : '');
+    $('#now-lo').replaceChildren('Today low ', el('b', { class: 'lo', text: withUnit(lo, 'outTemp') }), isNum(lo) ? ' at ' + fTimeS(today.outTemp.mintime) : '');
+    $('#now-hi').replaceChildren('high ', el('b', { class: 'hi', text: withUnit(hi, 'outTemp') }), isNum(hi) ? ' at ' + fTimeS(today.outTemp.maxtime) : '');
     const pos = isNum(lo) && isNum(hi) && hi > lo ? ((c.outTemp - lo) / (hi - lo)) * 100 : 50;
     $('#now-mark').style.left = Math.min(Math.max(pos, 0), 100) + '%';
 
@@ -789,7 +792,7 @@
     const bf = beaufort(c.windSpeed);
     tiles.push(tile('wind', 'Wind', fmt(c.windSpeed, 1), ' ' + (S.units.windSpeed || '') + ' ' + (c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : ''), [
       'Gusts ' + withUnit(c.windGust, 'windGust') + (bf ? ' · Beaufort ' + bf.force : ''),
-      'Today’s strongest ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTime(today.windGust.maxtime) : ''),
+      'Today’s strongest ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTimeS(today.windGust.maxtime) : ''),
     ], spark(last24('windSpeed'), '--wind', { lo: 0, fill: true }), compassIcon(c.windSpeed > 0 ? c.windDir : null)));
 
     tiles.push(tile('rain', 'Rain today', fmt(today.rain.sum, 1), ' ' + (S.units.rain || ''), [
@@ -1020,8 +1023,8 @@
     const pct = typical ? Math.round((rainTotal / typical) * 100) : null;
     const stat = (label, valNode, cls, d, dcls) => el('div', { class: 'card stat' }, el('div', { class: 'label', text: label }), el('div', { class: 'v ' + (cls || '') }, valNode), el('div', { class: 'd ' + (dcls || ''), text: d }));
     $('#history-summary').replaceChildren(
-      stat('Hottest', withUnit(recs.outTemp_max.value, 'outTemp'), 'hot', recs.outTemp_max.time ? 'on ' + fDate(recs.outTemp_max.time) + ' at ' + fTime(recs.outTemp_max.time) : ''),
-      stat('Coldest', withUnit(recs.outTemp_min.value, 'outTemp'), 'cold', recs.outTemp_min.time ? 'on ' + fDate(recs.outTemp_min.time) + ' at ' + fTime(recs.outTemp_min.time) : ''),
+      stat('Hottest', withUnit(recs.outTemp_max.value, 'outTemp'), 'hot', recs.outTemp_max.time ? 'on ' + fDate(recs.outTemp_max.time) + ' at ' + fTimeS(recs.outTemp_max.time) : ''),
+      stat('Coldest', withUnit(recs.outTemp_min.value, 'outTemp'), 'cold', recs.outTemp_min.time ? 'on ' + fDate(recs.outTemp_min.time) + ' at ' + fTimeS(recs.outTemp_min.time) : ''),
       stat('Rain', [fmt(rainTotal, 0), el('span', { class: 'unit', text: ' ' + (S.units.rain || '') })], '', pct != null ? pct + ' % of a typical ' + (isCurrent ? 'year to date' : 'year') : '', pct != null && (pct < 75 || pct > 125) ? 'warn' : ''),
       stat('Days', [String(warm), el('span', { class: 'unit', text: ' ≥ 25°C' })], '', hot + ' days ≥ 30°C · ' + frost + ' frosty · ' + rainy + ' with rain' + (missing ? ' · ' + missing + ' without data' : ''), missing ? 'warn' : ''));
 
@@ -1320,7 +1323,7 @@
     box.classList.toggle('stale', stale);
     $('.text', box).textContent = stale
       ? 'No new data since ' + fDayShort(S.live.generated) + ' ' + fTime(S.live.generated) + ' · ' + ago(now - S.live.generated)
-      : 'Live · ' + fTime(S.live.generated) + ' reading · updated ' + ago(now - S.published);
+      : 'Live · ' + fTimeS(S.live.generated) + ' reading · updated ' + ago(now - S.published);
   }
 
   async function fetchLive() {
@@ -1338,6 +1341,8 @@
     let delay = 60000;
     try {
       const { live, published } = await fetchLive();
+      // A new version of the app was deployed: load it.
+      if (S.app && live.app && live.app !== S.app) { location.reload(); return; }
       const fresh = live.generated !== S.live.generated;
       if (fresh) {
         S.live = live;
@@ -1362,6 +1367,7 @@
     S.meta = await getJSON('data/meta.json', 3600000);
     const first = await fetchLive();
     S.live = first.live;
+    S.app = first.live.app;
     S.published = first.published;
     S.lag = Math.min(Math.max(first.published - first.live.generated, 0), 120);
     S.tz = S.meta.timezone || undefined;

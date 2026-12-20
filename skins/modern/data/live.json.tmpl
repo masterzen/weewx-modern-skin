@@ -5,6 +5,7 @@
 ## few SQL queries. Anything else (an XType computed on the fly) would make
 ## it scan every archive record of the period.
 #import json
+#import hashlib
 #set $now = $current.dateTime.raw
 #set $recent = $span(hour_delta=6)
 #set $two_days = $span(hour_delta=48)
@@ -26,8 +27,16 @@
 #def stat($tspan, $obs, $nd)
 {"min": $getattr($tspan, $obs).min.round($nd).json(), "mintime": $getattr($tspan, $obs).mintime.json(), "max": $getattr($tspan, $obs).max.round($nd).json(), "maxtime": $getattr($tspan, $obs).maxtime.json()}#slurp
 #end def
+## Fingerprint of the app (the report runs from the skin directory): pages
+## that were loaded with another version reload themselves.
+#set $app_hash = hashlib.sha1()
+#for $f in ['index.html', 'app.js', 'app.css']
+#silent $app_hash.update(open($f, 'rb').read())
+#end for
+#set $app_id = $app_hash.hexdigest()[:12]
 {
   "generated": $now,
+  "app": "$app_id",
   "interval": $current.interval.raw,
   "current": {
 #for ($obs, $nd) in $current_obs
