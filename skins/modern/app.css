@@ -135,6 +135,15 @@ main, .view { display: flex; flex-direction: column; gap: 16px; }
 
 .tiles { flex: 2 1 640px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+button.tile:hover, button.tile:focus-visible { border-color: var(--muted); box-shadow: 0 2px 8px #0000001a; outline: none; }
+button.tile .go { opacity: 0; color: var(--muted); font-weight: 500; transition: opacity 0.15s; }
+button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
+.linkish { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
+.linkish:hover { color: var(--ink); }
+.chart.flash, .chart-wrap.flash { animation: flash 1.4s ease-out; border-radius: 8px; }
+@keyframes flash { 0% { background: color-mix(in srgb, var(--dew) 18%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .chart-wrap.flash { animation: none; outline: 2px solid var(--dew); } }
 .tile .name { font-size: 13px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .tile .value { font-size: 30px; font-weight: 550; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .tile .value .unit { font-size: 15px; color: var(--muted); letter-spacing: 0; font-weight: 500; }

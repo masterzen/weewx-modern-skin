@@ -486,7 +486,7 @@
       const totalEl = el('span', { class: 'total' });
       const head = el('div', { class: 'chart-title' }, el('b', { text: panel.title }), totalEl);
       const box = el('div', { class: 'chart' });
-      container.append(el('div', {}, head, box));
+      container.append(el('div', { class: 'chart-wrap', id: 'chart-' + this.name + '-' + id }, head, box));
 
       const scales = { x: { time: true }, y: {} };
       if (panel.range) scales.y.range = () => panel.range;
@@ -690,9 +690,9 @@
     return uv < 3 ? 'low' : uv < 6 ? 'moderate' : uv < 8 ? 'high' : uv < 11 ? 'very high' : 'extreme';
   }
 
-  function tile(name, value, unit, subs, sparkNode, extra) {
-    return el('div', { class: 'tile' },
-      el('div', { class: 'name' }, el('span', { text: name }), extra || null),
+  function tile(chart, name, value, unit, subs, sparkNode, extra) {
+    return el('button', { type: 'button', class: 'tile', title: 'Show the chart', onclick: () => showChart(chart) },
+      el('div', { class: 'name' }, el('span', { text: name }), extra || el('span', { class: 'go', 'aria-hidden': 'true', text: '↓' })),
       el('div', { class: 'value' }, value, unit ? el('span', { class: 'unit', text: unit }) : null),
       subs.filter(Boolean).map((s) => (typeof s === 'string' ? el('div', { class: 'sub', text: s }) : s)),
       sparkNode);
@@ -722,6 +722,23 @@
       if (d < dist && isNum(two[key][i])) { dist = d; best = two[key][i]; }
     }
     return dist <= 900 ? best : null;
+  }
+
+  // From a tile to its chart on the Now page, opening "more" if it's there.
+  function showChart(id) {
+    const target = () => D.getElementById('chart-now-' + id);
+    const more = $('#now-more');
+    if (target() && more.contains(target()) && !more.open) more.open = true;
+    requestAnimationFrame(() => {
+      const node = target();
+      if (!node) return;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      node.classList.remove('flash');
+      void node.offsetWidth; // restart the animation
+      node.classList.add('flash');
+      setTimeout(() => node.classList.remove('flash'), 1500);
+    });
   }
 
   function renderNow() {
@@ -757,46 +774,46 @@
     // Tiles
     const tiles = [];
     const humTrend = L.trend.outHumidity_1h;
-    tiles.push(tile('Humidity', fmt(c.outHumidity, 0), ' %', [
+    tiles.push(tile('hum', 'Humidity', fmt(c.outHumidity, 0), ' %', [
       'Dew point ' + withUnit(c.dewpoint, 'dewpoint'),
       isNum(humTrend) && humTrend !== 0 ? signed(humTrend, 0) + ' % in the last hour' : 'Steady over the last hour',
     ], spark(last24('outHumidity'), '--hum', { fill: true })));
 
     const pt = L.trend.barometer_3h;
     const ptWords = pressureTrend(pt);
-    tiles.push(tile('Pressure', fmt(c.barometer, 1), ' ' + (S.units.barometer || ''), [
+    tiles.push(tile('press', 'Pressure', fmt(c.barometer, 1), ' ' + (S.units.barometer || ''), [
       el('div', { class: 'sub' + (ptWords && /fast/.test(ptWords) ? ' good' : ''), text: (pt > 0 ? '↑ ' : pt < 0 ? '↓ ' : '→ ') + signed(pt, 1) + ' in 3 h · ' + ptWords }),
       'Today ' + fmt(today.barometer.min, 1) + ' – ' + fmt(today.barometer.max, 1),
     ], spark(last24('barometer'), '--press')));
 
     const bf = beaufort(c.windSpeed);
-    tiles.push(tile('Wind', fmt(c.windSpeed, 1), ' ' + (S.units.windSpeed || '') + ' ' + (c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : ''), [
+    tiles.push(tile('wind', 'Wind', fmt(c.windSpeed, 1), ' ' + (S.units.windSpeed || '') + ' ' + (c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : ''), [
       'Gusts ' + withUnit(c.windGust, 'windGust') + (bf ? ' · Beaufort ' + bf.force : ''),
       'Today’s strongest ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTime(today.windGust.maxtime) : ''),
     ], spark(last24('windSpeed'), '--wind', { lo: 0, fill: true }), compassIcon(c.windSpeed > 0 ? c.windDir : null)));
 
-    tiles.push(tile('Rain today', fmt(today.rain.sum, 1), ' ' + (S.units.rain || ''), [
+    tiles.push(tile('rain', 'Rain today', fmt(today.rain.sum, 1), ' ' + (S.units.rain || ''), [
       isNum(c.rainRate) && c.rainRate > 0 ? el('div', { class: 'sub good', text: 'Raining, ' + withUnit(c.rainRate, 'rainRate') }) : 'Dry now · yesterday ' + withUnit(L.totals.rain_yesterday, 'rain'),
       'Month ' + withUnit(L.totals.rain_month, 'rain') + ' · year ' + withUnit(L.totals.rain_year, 'rain', 0),
     ], spark(last24('rain'), '--rain', { bars: true })));
 
-    tiles.push(tile('Sun', fmt(c.radiation, 0), ' ' + (S.units.radiation || ''), [
+    tiles.push(tile('solar', 'Sun', fmt(c.radiation, 0), ' ' + (S.units.radiation || ''), [
       'UV ' + fmt(c.UV, 1) + (isNum(c.UV) ? ' · ' + uvRisk(c.UV) : ''),
       'Peaks today ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
     ], spark(last24('radiation'), '--sun', { lo: 0, fill: true })));
 
-    tiles.push(tile('ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
+    tiles.push(tile('et', 'ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
       'Water lost today by evaporation and plants',
       'Month ' + withUnit(L.totals.ET_month, 'ET', 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
     ], spark(last24('ET'), '--et', { bars: true })));
 
     const it = L.trend.inTemp_1h;
-    tiles.push(tile('Indoor temperature', fmt(c.inTemp, 1), S.units.inTemp || '', [
+    tiles.push(tile('indoor', 'Indoor temperature', fmt(c.inTemp, 1), S.units.inTemp || '', [
       'Today ' + withUnit(today.inTemp.min, 'inTemp') + ' – ' + withUnit(today.inTemp.max, 'inTemp'),
       isNum(it) && Math.abs(it) >= 0.2 ? signed(it, 1) + '° in the last hour' : (isNum(c.inTemp) && isNum(c.outTemp) ? fmt(Math.abs(c.inTemp - c.outTemp), 1) + '° ' + (c.inTemp >= c.outTemp ? 'warmer' : 'cooler') + ' than outside' : ''),
     ], spark(last24('inTemp'), '--intemp')));
 
-    tiles.push(tile('Indoor humidity', fmt(c.inHumidity, 0), ' %', [
+    tiles.push(tile('indoor', 'Indoor humidity', fmt(c.inHumidity, 0), ' %', [
       'Today ' + fmt(today.inHumidity.min, 0) + ' – ' + fmt(today.inHumidity.max, 0) + ' %',
       isNum(c.inHumidity) ? (c.inHumidity < 30 ? 'Dry air' : c.inHumidity > 60 ? 'Humid air' : 'Comfortable') : '',
     ], spark(last24('inHumidity'), '--inhum', { fill: true })));
@@ -1350,6 +1367,7 @@
     });
     S.groups.charts.opts.onRange(S.groups.charts);
 
+    $('#hero-chart').addEventListener('click', () => showChart('temp'));
     const more = $('#now-more');
     more.open = localStorage.getItem('wx-more') === '1';
     more.addEventListener('toggle', () => {
