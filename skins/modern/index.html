@@ -23,7 +23,10 @@
       <a href="#records" data-view="records">Records</a>
       <a href="#noaa" data-view="noaa">NOAA reports</a>
     </nav>
-    <div class="live" id="live-status" aria-live="polite"><span class="dot"></span><span class="text">Loading…</span></div>
+    <div class="live-wrap">
+      <div class="live" id="live-status" aria-live="polite"><span class="dot"></span><span class="text">Loading…</span></div>
+      <button type="button" class="btn pause" id="live-pause" aria-pressed="false" title="Freeze the readings and charts">Pause</button>
+    </div>
   </header>
 
   <main>

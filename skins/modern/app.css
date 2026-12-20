@@ -98,6 +98,10 @@ main, .view { display: flex; flex-direction: column; gap: 16px; }
 .tabs a { padding: 9px 15px; border-radius: 7px; color: var(--ink2); text-decoration: none; font-weight: 500; }
 .tabs a:hover { background: var(--chip); }
 .tabs a[aria-current="page"] { background: var(--accent-bg); color: var(--accent-fg); }
+.live-wrap { display: flex; align-items: center; gap: 10px; }
+.btn.pause { min-height: 30px; padding: 4px 10px; }
+.btn.pause[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-fg); border-color: var(--accent-bg); }
+.live.paused .dot { background: var(--muted); box-shadow: none; }
 .live { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); }
 .live .dot { width: 8px; height: 8px; border-radius: 50%; background: #2B8A3E; box-shadow: 0 0 0 4px #2B8A3E33; }
 .live.stale .dot { background: #E8590C; box-shadow: 0 0 0 4px #E8590C33; }

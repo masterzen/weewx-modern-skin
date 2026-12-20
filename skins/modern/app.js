@@ -337,6 +337,10 @@
   }
   const alpha = (color, a) => (/^#[0-9a-f]{6}$/i.test(color) ? color + a : color);
 
+  const NO_TAIL = new Set(['rain', 'ET']);
+  // The live end of the data: the last packet, else the last record.
+  const liveEnd = () => Math.max(S.live.generated, S.loop ? S.loop.dateTime : 0);
+
   function showLatest(u) {
     const t = u.data[0];
     if (!t || !t.length) return;
@@ -399,7 +403,7 @@
     resolve() {
       if (this.range.preset) {
         const r = RANGES.find((x) => x.id === this.range.preset);
-        const to = S.live.generated;
+        const to = liveEnd();
         return { from: r.span ? to - r.span : S.meta.first, to };
       }
       return { from: this.range.from, to: this.range.to };
@@ -454,12 +458,56 @@
       const kind = res === 'day' ? 'day' : 'fine';
       if (this.kind !== kind || !this.plots.length) this.build(kind, res);
       this.res = res;
+      this.cols = cols;
+      const shown = this.tailed(cols);
       for (const p of this.plots) {
-        const data = [cols.t, ...p.series.map((s) => cols[s.key] || cols.t.map(() => null))];
+        const data = [shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))];
         p.u.setData(data, false);
         p.u.setScale('x', { min: from, max: to });
         showLatest(p.u);
         this.updateTitle(p, cols);
+      }
+    }
+
+    // A range that ends now: after the last average, the 1-minute records
+    // and then the loop packets, so the line reaches the present and moves
+    // with every packet. Not for amounts (rain, ET): a packet's rain next
+    // to a 5-minute total would mislead.
+    tailed(cols) {
+      if (!this.range.preset || this.res === 'day' || !cols.t.length) return cols;
+      const keys = Object.keys(cols).filter((k) => k !== 't');
+      const last = cols.t[cols.t.length - 1];
+      const t = [], vals = Object.fromEntries(keys.map((k) => [k, []]));
+      const add = (ts, get) => {
+        // A hole of more than 5 minutes (station down): break the line.
+        const prev = t.length ? t[t.length - 1] : last;
+        if (ts - prev > 300) { t.push(prev + 1); keys.forEach((k) => vals[k].push(null)); }
+        t.push(ts);
+        keys.forEach((k) => vals[k].push(NO_TAIL.has(k) ? null : get(k)));
+      };
+      const rec = S.live.recent;
+      for (let i = 0; i < rec.t.length; i++) if (rec.t[i] > last) add(rec.t[i], (k) => (rec[k] ? rec[k][i] : null));
+      const after = t.length ? t[t.length - 1] + 60 : last;
+      for (const p of S.loopBuf) {
+        if (p.dateTime <= after) continue;
+        add(p.dateTime, (k) => (k === 'windDir' && !(p.windSpeed > 0) ? null : isNum(p[k]) ? p[k] : null));
+      }
+      if (!t.length) return cols;
+      const out = { t: cols.t.concat(t) };
+      keys.forEach((k) => { out[k] = cols[k].concat(vals[k]); });
+      return out;
+    }
+    // A new packet: redraw the tail (no new data to fetch). Not while the
+    // pointer is on a chart, so the readout under it doesn't jump.
+    drawTail() {
+      if (!this.cols || !this.range.preset || this.name !== S.view) return;
+      if (this.plots.some((p) => p.u.cursor.left >= 0)) return;
+      const { from, to } = this.resolve();
+      const shown = this.tailed(this.cols);
+      for (const p of this.plots) {
+        p.u.setData([shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))], false);
+        p.u.setScale('x', { min: from, max: to });
+        showLatest(p.u);
       }
     }
 
@@ -876,6 +924,11 @@
   function applyLoop(pkt, quiet) {
     const first = !S.loop;
     S.loop = pkt;
+    const lastBuf = S.loopBuf[S.loopBuf.length - 1];
+    if (!lastBuf || pkt.dateTime > lastBuf.dateTime) {
+      S.loopBuf.push(pkt);
+      while (S.loopBuf.length && S.loopBuf[0].dateTime < pkt.dateTime - 900) S.loopBuf.shift();
+    }
     quiet = quiet || first;
     D.querySelectorAll('[data-live]').forEach((node) => {
       const key = node.dataset.live, v = pkt[key];
@@ -927,6 +980,7 @@
       void dot.offsetWidth;
       dot.classList.add('beat');
     }
+    Object.values(S.groups).forEach((g) => g.drawTail());
     renderStatus();
   }
 
@@ -934,7 +988,7 @@
   async function loopPoll() {
     clearTimeout(loopTimer);
     let delay = 2000;
-    if (D.visibilityState === 'visible' && S.view === 'now') {
+    if (D.visibilityState === 'visible' && (S.view === 'now' || S.view === 'charts') && !S.paused) {
       try {
         const r = await fetch('data/loop.json', { cache: 'no-cache' });
         if (r.status === 404) delay = 300000; // no live service on this station
@@ -1446,6 +1500,12 @@
     if (!S.live) return;
     const now = Date.now() / 1000;
     const box = $('#live-status');
+    box.classList.toggle('paused', !!S.paused);
+    if (S.paused) {
+      box.classList.remove('stale');
+      $('.text', box).textContent = 'Paused at ' + fTimeS(liveEnd());
+      return;
+    }
     if (S.loop && now - S.loop.dateTime < 60) {
       box.classList.remove('stale');
       $('.text', box).textContent = 'Live · ' + fTimeS(S.loop.dateTime) + ' · ' + ago(now - S.loop.dateTime);
@@ -1472,21 +1532,15 @@
   async function poll() {
     let delay = 60000;
     try {
-      const { live, published } = await fetchLive();
-      // A new version of the app was deployed: load it.
-      if (S.app && live.app && live.app !== S.app) { location.reload(); return; }
-      const fresh = live.generated !== S.live.generated;
-      if (fresh) {
-        S.live = live;
-        S.published = published;
-        S.lag = Math.min(Math.max(published - live.generated, 0), 120);
-        renderNow();
-        for (const g of Object.values(S.groups)) if (g.range.preset && g.plots.length) g.refresh();
-      }
-      const due = (S.live.generated + (S.live.interval || 1) * 60 + S.lag + 2) * 1000 - Date.now();
+      const got = await fetchLive();
+      const fresh = got.live.generated !== S.latest.live.generated;
+      S.latest = got;
+      if (!S.paused) commitLive();
+      const g = got.live.generated;
+      const due = (g + (got.live.interval || 1) * 60 + S.lag + 2) * 1000 - Date.now();
       delay = fresh || due > 0 ? Math.max(due, 3000) : 5000;
       // Station down: don't hammer the server.
-      if (Date.now() / 1000 - S.live.generated > 10 * 60) delay = 60000;
+      if (Date.now() / 1000 - g > 10 * 60) delay = 60000;
     } catch (e) {
       console.warn(e);
       delay = 30000;
@@ -1495,10 +1549,38 @@
     setTimeout(poll, Math.min(delay, 120000));
   }
 
+  // Show the newest live.json: the page, and the charts that end now.
+  function commitLive() {
+    const { live, published } = S.latest;
+    // A new version of the app was deployed: load it.
+    if (S.app && live.app && live.app !== S.app) { location.reload(); return; }
+    if (live.generated === S.live.generated) return;
+    S.live = live;
+    S.published = published;
+    S.lag = Math.min(Math.max(published - live.generated, 0), 120);
+    renderNow();
+    for (const g of Object.values(S.groups)) if (g.range.preset && g.plots.length) g.refresh();
+  }
+
+  function setPaused(paused) {
+    S.paused = paused;
+    const b = $('#live-pause');
+    b.setAttribute('aria-pressed', String(paused));
+    b.textContent = paused ? 'Resume' : 'Pause';
+    b.title = paused ? 'Catch up and follow the station again' : 'Freeze the readings and charts';
+    if (!paused) {
+      commitLive();
+      loopPoll();
+    }
+    renderStatus();
+  }
+
   async function start() {
     S.meta = await getJSON('data/meta.json', 3600000);
     const first = await fetchLive();
     S.live = first.live;
+    S.latest = first;
+    S.loopBuf = [];
     S.app = first.live.app;
     S.published = first.published;
     S.lag = Math.min(Math.max(first.published - first.live.generated, 0), 120);
@@ -1551,6 +1633,7 @@
     window.addEventListener('hashchange', () => { route().then(() => { if (S.view === 'now') loopPoll(); }); });
     D.addEventListener('visibilitychange', () => { if (D.visibilityState === 'visible') loopPoll(); });
     loopPoll();
+    $('#live-pause').addEventListener('click', () => setPaused(!S.paused));
     await route();
     renderNowHistory().catch((e) => console.warn(e));
     renderRose().catch((e) => console.warn(e));
