@@ -1300,42 +1300,70 @@
   }
 
   // ---------------------------------------------------------------- live
-  function renderStatus() {
-    if (!S.live) return;
-    const age = Date.now() / 1000 - S.live.generated;
-    const box = $('#live-status');
-    const stale = age > 5 * 60;
-    box.classList.toggle('stale', stale);
-    let ago;
-    if (age < 90) ago = Math.max(0, Math.round(age)) + ' s ago';
-    else if (age < 3600) ago = Math.round(age / 60) + ' min ago';
-    else ago = Math.round(age / 3600) + ' h ago';
-    $('.text', box).textContent = (stale ? 'No new data since ' : 'Live · updated ') + fDayShort(S.live.generated) + ' ' + fTime(S.live.generated) + ' · ' + ago;
+  // How long ago, to the second while it's recent.
+  function ago(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 120) return s + ' s ago';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400 * 2) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' days ago';
   }
 
+  // A reading is stamped with the end of its archive interval, and weewx
+  // publishes it a little later (archive_delay, then the reports): show both
+  // when it's from and how long ago the file appeared.
+  function renderStatus() {
+    if (!S.live) return;
+    const now = Date.now() / 1000;
+    const box = $('#live-status');
+    const stale = now - S.live.generated > 5 * 60;
+    box.classList.toggle('stale', stale);
+    $('.text', box).textContent = stale
+      ? 'No new data since ' + fDayShort(S.live.generated) + ' ' + fTime(S.live.generated) + ' · ' + ago(now - S.live.generated)
+      : 'Live · ' + fTime(S.live.generated) + ' reading · updated ' + ago(now - S.published);
+  }
+
+  async function fetchLive() {
+    const r = await fetch('data/live.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('live.json: HTTP ' + r.status);
+    const live = await r.json();
+    const modified = Date.parse(r.headers.get('Last-Modified') || '') / 1000;
+    return { live, published: isFinite(modified) ? Math.max(modified, live.generated) : live.generated };
+  }
+
+  // Poll just after the next file should appear: one archive interval after
+  // this one, plus the lag we saw between a reading's time and its file.
+  // Too early: try again every 5 s.
   async function poll() {
     let delay = 60000;
     try {
-      const live = await fetch('data/live.json', { cache: 'no-cache' }).then((r) => r.json());
-      if (!S.live || live.generated !== S.live.generated) {
+      const { live, published } = await fetchLive();
+      const fresh = live.generated !== S.live.generated;
+      if (fresh) {
         S.live = live;
+        S.published = published;
+        S.lag = Math.min(Math.max(published - live.generated, 0), 120);
         renderNow();
         for (const g of Object.values(S.groups)) if (g.range.preset && g.plots.length) g.refresh();
       }
-      // Next file is due one archive interval after this one, plus the time
-      // weewx takes to write it.
-      const due = (live.generated + (live.interval || 1) * 60 + 20) * 1000;
-      delay = Math.min(Math.max(due - Date.now(), 15000), 120000);
+      const due = (S.live.generated + (S.live.interval || 1) * 60 + S.lag + 2) * 1000 - Date.now();
+      delay = fresh || due > 0 ? Math.max(due, 3000) : 5000;
+      // Station down: don't hammer the server.
+      if (Date.now() / 1000 - S.live.generated > 10 * 60) delay = 60000;
     } catch (e) {
-      console.warn('live.json:', e);
+      console.warn(e);
+      delay = 30000;
     }
     renderStatus();
-    setTimeout(poll, delay);
+    setTimeout(poll, Math.min(delay, 120000));
   }
 
   async function start() {
     S.meta = await getJSON('data/meta.json', 3600000);
-    S.live = await fetch('data/live.json', { cache: 'no-cache' }).then((r) => r.json());
+    const first = await fetchLive();
+    S.live = first.live;
+    S.published = first.published;
+    S.lag = Math.min(Math.max(first.published - first.live.generated, 0), 120);
     S.tz = S.meta.timezone || undefined;
     S.units = S.meta.units;
 
@@ -1347,7 +1375,7 @@
 
     renderNow();
     renderStatus();
-    setInterval(renderStatus, 10000);
+    setInterval(renderStatus, 1000);
 
     S.groups.now = new ChartGroup('now', [
       { el: $('#now-charts'), panels: ['temp', 'hum', 'press', 'wind', 'rain'] },
@@ -1386,7 +1414,7 @@
     await route();
     renderNowHistory().catch((e) => console.warn(e));
     renderRose().catch((e) => console.warn(e));
-    setTimeout(poll, 30000);
+    poll();
   }
 
   start().catch((e) => {
