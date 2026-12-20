@@ -819,7 +819,9 @@
       'Peaks today ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
     ], spark(last24('radiation'), '--sun', { lo: 0, fill: true })));
 
-    tiles.push(tile('et', 'ET', live('dayET', today.ET.sum), ' ' + (S.units.ET || ''), [
+    // Not live: the console's own daily ET (dayET in loop packets) doesn't
+    // match weewx's, which the charts and history use.
+    tiles.push(tile('et', 'ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
       'Water lost today by evaporation and plants',
       'Month ' + withUnit(L.totals.ET_month, 'ET', 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
     ], spark(last24('ET'), '--et', { bars: true })));

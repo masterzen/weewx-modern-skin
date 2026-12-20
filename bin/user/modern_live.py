@@ -36,7 +36,7 @@ FIELDS = {
     'outHumidity': 0, 'barometer': 1,
     'windSpeed': 1, 'windDir': 0, 'windGust': 1, 'windGustDir': 0,
     'rain': 2, 'rainRate': 1, 'dayRain': 1,
-    'radiation': 0, 'UV': 1, 'dayET': 2,
+    'radiation': 0, 'UV': 1,
     'inTemp': 1, 'inHumidity': 0,
 }
 
