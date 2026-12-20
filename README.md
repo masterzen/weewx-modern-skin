@@ -23,6 +23,26 @@ explore, like a monitoring dashboard:
 - Phone-friendly, light and dark following the system, 24-hour clock and
   day/month dates, times in the station's time zone.
 
+## Live readings
+
+`bin/user/modern_live.py` is a small weewx service that writes every LOOP
+packet (every 2 seconds or so on a Vantage) to `data/loop.json`, in the units
+of the skin's report. While the Now page is open and visible it polls that file
+and updates its readings in place: a value flashes warm when it rises and cold
+when it falls, the wind arrow turns, raindrops fall when the bucket tips, and a
+10-minute temperature strip builds up. Without the service, the page simply
+updates once per archive interval.
+
+    [Engine]
+        [[Services]]
+            report_services = weewx.engine.StdReport, user.modern_live.ModernLive
+    [ModernLive]
+        report = Modern                     # whose units to use
+        # loop_file = /run/weewx-live/loop.json   # default: data/loop.json in the report's HTML_ROOT
+
+Writing to a tmpfs (`/run/...`, served by your web server at the report's
+`data/loop.json`) spares the disk a write every 2 seconds.
+
 ## How it works
 
 weewx writes only a few JSON files, and a static page draws everything in the

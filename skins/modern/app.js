@@ -68,7 +68,7 @@
     groups: {},
   };
 
-  const DIGITS = { outTemp: 1, dewpoint: 1, appTemp: 1, outHumidity: 0, barometer: 1, windSpeed: 1, windGust: 1, windDir: 0, rain: 1, rainRate: 1, radiation: 0, UV: 1, ET: 2, inTemp: 1, inHumidity: 0 };
+  const DIGITS = { outTemp: 1, dewpoint: 1, appTemp: 1, outHumidity: 0, barometer: 1, windSpeed: 1, windGust: 1, windDir: 0, rain: 1, rainRate: 1, radiation: 0, UV: 1, ET: 2, inTemp: 1, inHumidity: 0, dayRain: 1, dayET: 1 };
   const unitOf = (obs) => S.units[obs.replace(/_(min|max)$/, '')] || '';
   function withUnit(v, obs, digits) {
     const u = unitOf(obs);
@@ -694,7 +694,7 @@
   }
 
   function tile(chart, name, value, unit, subs, sparkNode, extra) {
-    return el('button', { type: 'button', class: 'tile', title: 'Show the chart', onclick: () => showChart(chart) },
+    return el('button', { type: 'button', class: 'tile', 'data-chart': chart, title: 'Show the chart', onclick: () => showChart(chart) },
       el('div', { class: 'name' }, el('span', { text: name }), extra || el('span', { class: 'go', 'aria-hidden': 'true', text: '↓' })),
       el('div', { class: 'value' }, value, unit ? el('span', { class: 'unit', text: unit }) : null),
       subs.filter(Boolean).map((s) => (typeof s === 'string' ? el('div', { class: 'sub', text: s }) : s)),
@@ -704,7 +704,11 @@
     const svg = sv('svg', { class: 'compass', width: '40', height: '40', viewBox: '0 0 56 56', role: 'img', 'aria-label': isNum(deg) ? 'Wind from ' + compass(deg) : 'No wind direction' },
       sv('circle', { cx: 28, cy: 28, r: 25, fill: 'none', stroke: 'var(--line)', 'stroke-width': 2 }),
       sv('text', { x: 28, y: 11, 'text-anchor': 'middle', 'font-size': 9, fill: 'var(--muted)', text: 'N' }));
-    if (isNum(deg)) svg.append(sv('path', { d: 'M28 12 L35 32 L28 27 L21 32 Z', fill: 'var(--wind)', transform: 'rotate(' + (deg + 180) + ' 28 28)' }));
+    const needle = sv('path', { class: 'needle', d: 'M28 12 L35 32 L28 27 L21 32 Z', fill: 'var(--wind)' });
+    needle.style.transform = 'rotate(' + ((deg || 0) + 180) + 'deg)';
+    needle.style.visibility = isNum(deg) ? 'visible' : 'hidden';
+    needle.dataset.angle = String((deg || 0) + 180);
+    svg.append(needle);
     return svg;
   }
 
@@ -744,14 +748,24 @@
     });
   }
 
+  // A value the loop packets keep up to date (see applyLoop).
+  function live(key, v, digits) {
+    const d = digits ?? DIGITS[key] ?? 1;
+    return el('span', { 'data-live': key, 'data-digits': String(d), 'data-v': isNum(v) ? String(v) : null, text: fmt(v, d) });
+  }
+  function liveU(key, v) {
+    return el('span', { 'data-live': key, 'data-unit': '1', 'data-v': isNum(v) ? String(v) : null, text: withUnit(v, key) });
+  }
+  const setWhen = (ts) => { $('#now-when').textContent = dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(ts * 1000) + ', ' + fTimeS(ts); };
+
   function renderNow() {
     const L = S.live, c = L.current, today = L.today;
     const tUnit = S.units.outTemp || '';
 
-    $('#now-when').textContent = dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(L.generated * 1000) + ', ' + fTimeS(L.generated);
-    $('#now-temp').replaceChildren(fmt(c.outTemp, 1), el('span', { class: 'unit', text: tUnit }));
-    $('#now-feels').textContent = withUnit(c.appTemp, 'appTemp');
-    $('#now-dew').textContent = withUnit(c.dewpoint, 'dewpoint');
+    setWhen(L.generated);
+    $('#now-temp').replaceChildren(live('outTemp', c.outTemp), el('span', { class: 'unit', text: tUnit }));
+    $('#now-feels').replaceChildren(liveU('appTemp', c.appTemp));
+    $('#now-dew').replaceChildren(liveU('dewpoint', c.dewpoint));
 
     const chips = [];
     const tr = L.trend.outTemp_1h;
@@ -777,52 +791,163 @@
     // Tiles
     const tiles = [];
     const humTrend = L.trend.outHumidity_1h;
-    tiles.push(tile('hum', 'Humidity', fmt(c.outHumidity, 0), ' %', [
-      'Dew point ' + withUnit(c.dewpoint, 'dewpoint'),
+    tiles.push(tile('hum', 'Humidity', live('outHumidity', c.outHumidity), ' %', [
+      el('div', { class: 'sub' }, 'Dew point ', liveU('dewpoint', c.dewpoint)),
       isNum(humTrend) && humTrend !== 0 ? signed(humTrend, 0) + ' % in the last hour' : 'Steady over the last hour',
     ], spark(last24('outHumidity'), '--hum', { fill: true })));
 
     const pt = L.trend.barometer_3h;
     const ptWords = pressureTrend(pt);
-    tiles.push(tile('press', 'Pressure', fmt(c.barometer, 1), ' ' + (S.units.barometer || ''), [
+    tiles.push(tile('press', 'Pressure', live('barometer', c.barometer), ' ' + (S.units.barometer || ''), [
       el('div', { class: 'sub' + (ptWords && /fast/.test(ptWords) ? ' good' : ''), text: (pt > 0 ? '↑ ' : pt < 0 ? '↓ ' : '→ ') + signed(pt, 1) + ' in 3 h · ' + ptWords }),
       'Today ' + fmt(today.barometer.min, 1) + ' – ' + fmt(today.barometer.max, 1),
     ], spark(last24('barometer'), '--press')));
 
     const bf = beaufort(c.windSpeed);
-    tiles.push(tile('wind', 'Wind', fmt(c.windSpeed, 1), ' ' + (S.units.windSpeed || '') + ' ' + (c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : ''), [
-      'Gusts ' + withUnit(c.windGust, 'windGust') + (bf ? ' · Beaufort ' + bf.force : ''),
+    tiles.push(tile('wind', 'Wind', [live('windSpeed', c.windSpeed), el('span', { class: 'unit' }, '\u202f' + (S.units.windSpeed || '') + ' ', el('span', { 'data-live-dir': '', text: c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : '' }))], null, [
+      el('div', { class: 'sub' }, 'Gusts ', liveU('windGust', c.windGust), bf ? ' · Beaufort ' + bf.force : ''),
       'Today’s strongest ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTimeS(today.windGust.maxtime) : ''),
     ], spark(last24('windSpeed'), '--wind', { lo: 0, fill: true }), compassIcon(c.windSpeed > 0 ? c.windDir : null)));
 
-    tiles.push(tile('rain', 'Rain today', fmt(today.rain.sum, 1), ' ' + (S.units.rain || ''), [
-      isNum(c.rainRate) && c.rainRate > 0 ? el('div', { class: 'sub good', text: 'Raining, ' + withUnit(c.rainRate, 'rainRate') }) : 'Dry now · yesterday ' + withUnit(L.totals.rain_yesterday, 'rain'),
+    tiles.push(tile('rain', 'Rain today', live('dayRain', today.rain.sum), ' ' + (S.units.rain || ''), [
+      el('div', { class: 'sub' }, 'Rate ', liveU('rainRate', c.rainRate), ' · yesterday ' + withUnit(L.totals.rain_yesterday, 'rain')),
       'Month ' + withUnit(L.totals.rain_month, 'rain') + ' · year ' + withUnit(L.totals.rain_year, 'rain', 0),
     ], spark(last24('rain'), '--rain', { bars: true })));
 
-    tiles.push(tile('solar', 'Sun', fmt(c.radiation, 0), ' ' + (S.units.radiation || ''), [
-      'UV ' + fmt(c.UV, 1) + (isNum(c.UV) ? ' · ' + uvRisk(c.UV) : ''),
+    tiles.push(tile('solar', 'Sun', live('radiation', c.radiation), ' ' + (S.units.radiation || ''), [
+      el('div', { class: 'sub' }, 'UV ', live('UV', c.UV), isNum(c.UV) ? ' · ' + uvRisk(c.UV) : ''),
       'Peaks today ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
     ], spark(last24('radiation'), '--sun', { lo: 0, fill: true })));
 
-    tiles.push(tile('et', 'ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
+    tiles.push(tile('et', 'ET', live('dayET', today.ET.sum), ' ' + (S.units.ET || ''), [
       'Water lost today by evaporation and plants',
       'Month ' + withUnit(L.totals.ET_month, 'ET', 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
     ], spark(last24('ET'), '--et', { bars: true })));
 
     const it = L.trend.inTemp_1h;
-    tiles.push(tile('indoor', 'Indoor temperature', fmt(c.inTemp, 1), S.units.inTemp || '', [
+    tiles.push(tile('indoor', 'Indoor temperature', live('inTemp', c.inTemp), S.units.inTemp || '', [
       'Today ' + withUnit(today.inTemp.min, 'inTemp') + ' – ' + withUnit(today.inTemp.max, 'inTemp'),
       isNum(it) && Math.abs(it) >= 0.2 ? signed(it, 1) + '° in the last hour' : (isNum(c.inTemp) && isNum(c.outTemp) ? fmt(Math.abs(c.inTemp - c.outTemp), 1) + '° ' + (c.inTemp >= c.outTemp ? 'warmer' : 'cooler') + ' than outside' : ''),
     ], spark(last24('inTemp'), '--intemp')));
 
-    tiles.push(tile('indoor', 'Indoor humidity', fmt(c.inHumidity, 0), ' %', [
+    tiles.push(tile('indoor', 'Indoor humidity', live('inHumidity', c.inHumidity), ' %', [
       'Today ' + fmt(today.inHumidity.min, 0) + ' – ' + fmt(today.inHumidity.max, 0) + ' %',
       isNum(c.inHumidity) ? (c.inHumidity < 30 ? 'Dry air' : c.inHumidity > 60 ? 'Humid air' : 'Comfortable') : '',
     ], spark(last24('inHumidity'), '--inhum', { fill: true })));
 
     $('#now-tiles').replaceChildren(...tiles);
     renderSky();
+    // Until loop packets come, the strip shows the last records.
+    if (!S.loop) {
+      const r = L.recent;
+      S.strip = r.t.map((t, i) => [t + 60, r.outTemp[i]]).filter(([t, v]) => t >= L.generated - 600 && isNum(v));
+    }
+    drawStrip();
+    // The archive record is older than the last packet: put the packet back.
+    if (S.loop && S.loop.dateTime > L.generated) applyLoop(S.loop, true);
+  }
+
+  // ---------------------------------------------------------------- loop
+  // The latest LOOP packet (bin/user/modern_live.py writes data/loop.json
+  // every couple of seconds), applied to the Now page in place.
+  function drawStrip() {
+    const svg = $('#now-strip');
+    const all = S.strip || [];
+    const end = all.length ? all[all.length - 1][0] : 0;
+    const pts = all.filter(([t]) => t >= end - 600);
+    S.strip = pts;
+    if (pts.length < 2) { svg.replaceChildren(); $('#now-strip-range').textContent = ''; return; }
+    const t0 = end - 600;
+    const vals = pts.map(([, v]) => v);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 0.4) { const mid = (hi + lo) / 2; lo = mid - 0.2; hi = mid + 0.2; }
+    const x = (t) => ((t - t0) / 600) * 300, y = (v) => 40 - ((v - lo) / (hi - lo)) * 36;
+    const d = pts.map(([t, v], i) => (i ? 'L' : 'M') + x(t).toFixed(1) + ',' + y(v).toFixed(1)).join('');
+    const [lt, lv] = pts[pts.length - 1];
+    svg.replaceChildren(
+      sv('path', { d: d + 'L' + x(lt).toFixed(1) + ',44L' + x(pts[0][0]).toFixed(1) + ',44Z', fill: 'var(--temp)', 'fill-opacity': '0.1' }),
+      sv('path', { d, fill: 'none', stroke: 'var(--temp)', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }),
+      sv('circle', { cx: x(lt).toFixed(1), cy: y(lv).toFixed(1), r: 3, fill: 'var(--temp)' }));
+    $('#now-strip-range').textContent = withUnit(Math.min(...vals), 'outTemp') + ' – ' + withUnit(Math.max(...vals), 'outTemp');
+  }
+
+  function applyLoop(pkt, quiet) {
+    const first = !S.loop;
+    S.loop = pkt;
+    quiet = quiet || first;
+    D.querySelectorAll('[data-live]').forEach((node) => {
+      const key = node.dataset.live, v = pkt[key];
+      if (!isNum(v)) return;
+      const text = node.dataset.unit ? withUnit(v, key) : fmt(v, +node.dataset.digits);
+      if (node.textContent === text) return;
+      const old = parseFloat(node.dataset.v);
+      node.textContent = text;
+      node.dataset.v = String(v);
+      if (!quiet && isFinite(old) && v !== old) {
+        node.classList.remove('up', 'down');
+        void node.offsetWidth; // restart the animation
+        node.classList.add(v > old ? 'up' : 'down');
+      }
+    });
+    // Wind direction: the needle turns the short way round.
+    const calm = !(pkt.windSpeed > 0) || !isNum(pkt.windDir);
+    D.querySelectorAll('[data-live-dir]').forEach((n) => { n.textContent = calm ? '' : compass(pkt.windDir); });
+    D.querySelectorAll('.needle').forEach((n) => {
+      n.style.visibility = calm ? 'hidden' : 'visible';
+      if (calm) return;
+      const cur = parseFloat(n.dataset.angle) || 0;
+      const delta = ((((pkt.windDir + 180 - cur) % 360) + 540) % 360) - 180;
+      n.dataset.angle = String(cur + delta);
+      n.style.transform = 'rotate(' + (cur + delta) + 'deg)';
+    });
+    // Where the temperature sits in today's range.
+    const lo = Math.min(S.live.today.outTemp.min, pkt.outTemp), hi = Math.max(S.live.today.outTemp.max, pkt.outTemp);
+    if (isNum(pkt.outTemp) && hi > lo) $('#now-mark').style.left = ((pkt.outTemp - lo) / (hi - lo)) * 100 + '%';
+    // The bucket tipped.
+    if (!quiet && pkt.rain > 0) {
+      const rainTile = $('.tile[data-chart="rain"]');
+      if (rainTile) {
+        const drops = el('span', { class: 'drops', 'aria-hidden': 'true' },
+          [18, 42, 63, 85].map((left, i) => el('i', { style: { left: left + '%', animationDelay: i * 0.12 + 's' } })));
+        rainTile.append(drops);
+        setTimeout(() => drops.remove(), 1600);
+      }
+    }
+    if (isNum(pkt.outTemp)) {
+      const last = S.strip[S.strip.length - 1];
+      if (!last || pkt.dateTime > last[0]) S.strip.push([pkt.dateTime, pkt.outTemp]);
+      drawStrip();
+    }
+    setWhen(pkt.dateTime);
+    if (!quiet) {
+      const dot = $('#live-status .dot');
+      dot.classList.remove('beat');
+      void dot.offsetWidth;
+      dot.classList.add('beat');
+    }
+    renderStatus();
+  }
+
+  let loopTimer = null;
+  async function loopPoll() {
+    clearTimeout(loopTimer);
+    let delay = 2000;
+    if (D.visibilityState === 'visible' && S.view === 'now') {
+      try {
+        const r = await fetch('data/loop.json', { cache: 'no-cache' });
+        if (r.status === 404) delay = 300000; // no live service on this station
+        else if (!r.ok) delay = 10000;
+        else {
+          const pkt = await r.json();
+          const fresh = Date.now() / 1000 - pkt.dateTime < 60;
+          if (fresh && (!S.loop || pkt.dateTime > S.loop.dateTime)) applyLoop(pkt);
+          if (!fresh) { S.loop = null; delay = 10000; }
+        }
+      } catch (e) {
+        delay = 10000;
+      }
+    } else delay = 5000;
+    loopTimer = setTimeout(loopPoll, delay);
   }
 
   function renderSky() {
@@ -1319,6 +1444,11 @@
     if (!S.live) return;
     const now = Date.now() / 1000;
     const box = $('#live-status');
+    if (S.loop && now - S.loop.dateTime < 60) {
+      box.classList.remove('stale');
+      $('.text', box).textContent = 'Live · ' + fTimeS(S.loop.dateTime) + ' · ' + ago(now - S.loop.dateTime);
+      return;
+    }
     const stale = now - S.live.generated > 5 * 60;
     box.classList.toggle('stale', stale);
     $('.text', box).textContent = stale
@@ -1416,7 +1546,9 @@
     // Redraw charts when the colour scheme changes (their colours are read once).
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild()));
 
-    window.addEventListener('hashchange', route);
+    window.addEventListener('hashchange', () => { route().then(() => { if (S.view === 'now') loopPoll(); }); });
+    D.addEventListener('visibilitychange', () => { if (D.visibilityState === 'visible') loopPoll(); });
+    loopPoll();
     await route();
     renderNowHistory().catch((e) => console.warn(e));
     renderRose().catch((e) => console.warn(e));

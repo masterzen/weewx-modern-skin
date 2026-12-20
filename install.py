@@ -35,10 +35,14 @@ class ModernSkinInstaller(ExtensionInstaller):
                 'StdReport': {
                     'Modern': {
                         'skin': 'modern',
-                        'HTML_ROOT': 'modern',
+                        'HTML_ROOT': 'public_html/modern',
                         'enable': 'true',
                     },
                 },
+                'ModernLive': {
+                    'report': 'Modern',
+                },
             },
-            files=_skin_files(),
+            report_services='user.modern_live.ModernLive',
+            files=[('bin/user', ['bin/user/modern_live.py'])] + _skin_files(),
         )
