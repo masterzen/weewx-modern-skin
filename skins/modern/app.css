@@ -111,6 +111,11 @@ main, .view { display: flex; flex-direction: column; gap: 16px; }
 /* Now: hero and tiles */
 .now-top { display: flex; flex-wrap: wrap; gap: 16px; }
 .hero { flex: 1 1 360px; gap: 16px; padding: 22px 24px; }
+.hero-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.range-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.range-nav .what { font-size: 13px; color: var(--muted); text-align: center; }
+.u-axis.pan { cursor: grab; }
+.panning, .panning * { cursor: grabbing !important; user-select: none; }
 .hero-main { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
 .big { font-size: 92px; font-weight: 550; line-height: 0.9; letter-spacing: -0.04em; }
 .big .unit { font-size: 38px; color: var(--muted); letter-spacing: 0; }

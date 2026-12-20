@@ -31,7 +31,7 @@
     <section id="view-now" class="view" hidden>
       <div class="now-top">
         <div class="card hero">
-          <div class="label">Temperature</div>
+          <div class="hero-head"><span class="label">Temperature</span><span class="small muted" id="now-when"></span></div>
           <div class="hero-main">
             <div class="big" id="now-temp">–</div>
             <div class="hero-side">
@@ -53,15 +53,16 @@
         <div class="charts-head">
           <div>
             <h2 id="now-range-title">Last 24 hours</h2>
-            <div class="muted small">Drag across a chart to zoom in · hover to read every chart at that time</div>
+            <div class="muted small">Hover to read every chart at that time · drag to zoom in · drag the time axis, or ⌘-drag a chart, to move in time</div>
           </div>
           <div class="range-controls" data-range-controls="now"></div>
         </div>
         <div class="chart-stack" id="now-charts"></div>
         <details class="more" id="now-more">
-          <summary>Sun, UV, evapotranspiration and indoors</summary>
+          <summary>Sun, UV, ET and indoors</summary>
           <div class="chart-stack" id="now-charts-more"></div>
         </details>
+        <div class="range-nav" data-range-nav="now"></div>
       </div>
 
       <div class="now-bottom">
@@ -97,6 +98,7 @@
           <button type="submit">Show</button>
         </form>
         <div class="chart-stack tall" id="charts-all"></div>
+        <div class="range-nav" data-range-nav="charts"></div>
       </div>
     </section>
 

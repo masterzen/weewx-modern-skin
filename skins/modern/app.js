@@ -287,7 +287,7 @@
       zero: true,
     },
     et: {
-      title: 'Evapotranspiration', height: 130,
+      title: 'ET (evapotranspiration)', height: 130,
       fine: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
       day: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
       zero: true, total: 'ET',
@@ -353,6 +353,7 @@
       this.range = { preset: this.opts.preset || '24h', from: null, to: null };
       this.syncKey = 'wx-' + name;
       this.controls = [...D.querySelectorAll('[data-range-controls="' + name + '"]')];
+      this.navs = [...D.querySelectorAll('[data-range-nav="' + name + '"]')];
       this.buildControls();
       const ro = new ResizeObserver(() => this.resize());
       containers.forEach((c) => ro.observe(c.el));
@@ -368,6 +369,12 @@
         const now = el('button', { type: 'button', class: 'btn', text: 'Now', onclick: () => this.setPreset(this.lastPreset || '24h') });
         box.append(seg, back, fwd, now);
       }
+      for (const nav of this.navs) {
+        nav.replaceChildren(
+          el('button', { type: 'button', class: 'btn', 'data-dir': '-1', text: '← Earlier', onclick: () => this.shift(-1) }),
+          el('span', { class: 'what' }),
+          el('button', { type: 'button', class: 'btn', 'data-dir': '1', text: 'Later →', onclick: () => this.shift(1) }));
+      }
     }
     syncControls() {
       const live = this.range.preset != null;
@@ -377,6 +384,11 @@
         back.disabled = this.range.from <= S.meta.first;
         fwd.disabled = live;
         now.disabled = live;
+      }
+      for (const nav of this.navs) {
+        nav.querySelector('[data-dir="-1"]').disabled = this.range.from <= S.meta.first;
+        nav.querySelector('[data-dir="1"]').disabled = live;
+        nav.querySelector('.what').textContent = this.title();
       }
     }
 
@@ -418,8 +430,9 @@
         return 'Last ' + ({ '6h': '6 hours', '24h': '24 hours', '48h': '48 hours', '7d': '7 days', '30d': '30 days', '1y': 'year' })[r.id];
       }
       const span = to - from;
-      if (span <= 2 * 86400) return fDayShort(from) + ' ' + fTime(from) + ' → ' + fDayShort(to) + ' ' + fTime(to);
-      return fDate(from) + ' → ' + fDate(to);
+      const day = (ts) => dtf({ weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000).replace(',', '');
+      if (span <= 2 * 86400) return day(from) + ' ' + fTime(from) + ' → ' + day(to) + ' ' + fTime(to);
+      return day(from) + ' → ' + day(to);
     }
 
     async refresh() {
@@ -566,7 +579,42 @@
           }],
         },
       }, [[]].concat(series.map(() => [])), box);
+      this.enablePan(u);
       return { id, u, series, totalEl, box, mainObs };
+    }
+
+    // Pan: drag the time axis, or ⌘/Ctrl/Alt-drag the chart. All charts
+    // follow the pointer; the data for the new range loads on release.
+    enablePan(u) {
+      const axis = u.root.querySelector('.u-axis');
+      if (axis) axis.classList.add('pan');
+      const start = (e, fromAxis) => {
+        if (e.button !== 0 || (!fromAxis && !(e.metaKey || e.ctrlKey || e.altKey))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const x0 = e.clientX, { from, to } = this.resolve(), width = u.bbox.width / devicePixelRatio;
+        let shift = 0;
+        D.body.classList.add('panning');
+        const move = (ev) => {
+          shift = Math.round(-((ev.clientX - x0) / width) * (to - from));
+          const end = Math.min(to + shift, S.live.generated);
+          const begin = end - (to - from);
+          for (const p of this.plots) p.u.setScale('x', { min: begin, max: end });
+        };
+        const up = () => {
+          D.removeEventListener('mousemove', move);
+          D.removeEventListener('mouseup', up);
+          D.body.classList.remove('panning');
+          if (Math.abs(shift) < 1) return;
+          const end = Math.min(to + shift, S.live.generated);
+          if (end >= S.live.generated && this.lastPreset) this.setPreset(this.lastPreset);
+          else this.setFixed(end - (to - from), end);
+        };
+        D.addEventListener('mousemove', move);
+        D.addEventListener('mouseup', up);
+      };
+      // Capture on the root, so uPlot's own drag-to-zoom never starts.
+      u.root.addEventListener('mousedown', (e) => start(e, axis && axis.contains(e.target)), true);
     }
 
     resize() {
@@ -680,6 +728,7 @@
     const L = S.live, c = L.current, today = L.today;
     const tUnit = S.units.outTemp || '';
 
+    $('#now-when').textContent = dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(L.generated * 1000) + ', ' + fTime(L.generated);
     $('#now-temp').replaceChildren(fmt(c.outTemp, 1), el('span', { class: 'unit', text: tUnit }));
     $('#now-feels').textContent = withUnit(c.appTemp, 'appTemp');
     $('#now-dew').textContent = withUnit(c.dewpoint, 'dewpoint');
@@ -736,8 +785,8 @@
       'Peaks today ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
     ], spark(last24('radiation'), '--sun', { lo: 0, fill: true })));
 
-    tiles.push(tile('Evapotranspiration', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
-      'Today, water lost by evaporation and plants',
+    tiles.push(tile('ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
+      'Water lost today by evaporation and plants',
       'Month ' + withUnit(L.totals.ET_month, 'ET', 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
     ], spark(last24('ET'), '--et', { bars: true })));
 
