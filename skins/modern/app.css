@@ -249,8 +249,6 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
 .table.compact th, .table.compact td { padding: 7px 10px; font-size: 13px; }
 .table .best { font-weight: 700; color: var(--ink); background: var(--chip); }
 .table .when { color: var(--muted); font-size: 13px; }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; font-weight: 600; }
-.struck { text-decoration: line-through; color: var(--muted); }
 
 /* NOAA */
 .noaa { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }

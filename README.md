@@ -16,8 +16,8 @@ explore, like a monitoring dashboard:
   year, hot, frosty and rainy days), a calendar of every day's high, low,
   rain, gusts or sun, months against the other years, rain year by year.
 - **Records:** all-time and year by year. Readings above a limit you set
-  (`[Extras] [[suspect]]`) are shown as sensor glitches, with the best
-  credible value instead.
+  (`[Extras] [[suspect]]`) are taken for sensor glitches and skipped: the
+  record is the best credible value.
 - **NOAA** monthly and yearly reports (the templates from weewx's Seasons
   skin).
 - Phone-friendly, light and dark following the system, 24-hour clock and

@@ -1201,25 +1201,25 @@
     const years = await allYears();
     const ylist = Object.keys(years).sort();
     $('#records-title').textContent = 'Station records since ' + fDate(S.meta.first);
-    const head = el('thead', {}, el('tr', {}, el('th', { scope: 'col', style: { width: '30%' }, text: 'Record' }), el('th', { scope: 'col', class: 'num', style: { width: '16%' }, text: 'Value' }), el('th', { scope: 'col', style: { width: '24%' }, text: 'When' }), el('th', { scope: 'col', style: { width: '30%' }, text: 'Note' })));
+    const head = el('thead', {}, el('tr', {}, el('th', { scope: 'col', style: { width: '40%' }, text: 'Record' }), el('th', { scope: 'col', class: 'num', style: { width: '25%' }, text: 'Value' }), el('th', { scope: 'col', style: { width: '35%' }, text: 'When' })));
     const body = el('tbody');
     for (const [key, label, obs, kind] of RECORDS) {
-      const r = S.meta.records[key];
+      let r = S.meta.records[key];
       if (!r || !isNum(r.value)) continue;
-      const when = kind === 'day' ? fDate(r.time + 43200) : fDateTime(r.time);
-      let note = null, valueCls = 'num';
+      // A reading past the suspect limit is a glitch (sensor maintenance,
+      // a stuck bucket...): the record is the best credible value instead,
+      // from the yearly records.
       if (isSuspect(key, r.value)) {
-        valueCls += ' struck';
-        // The best credible value from the yearly records.
-        let best = null;
+        r = null;
         for (const y of ylist) {
           const yr = years[y].records[key];
-          if (yr && isNum(yr.value) && !isSuspect(key, yr.value) && (!best || yr.value > best.value)) best = yr;
+          if (yr && isNum(yr.value) && !isSuspect(key, yr.value) && (!r || yr.value > r.value)) r = yr;
         }
-        note = el('span', {}, el('span', { class: 'badge', text: 'Suspect reading' }), best ? ' · credible record ' + withUnit(best.value, obs) + ' on ' + fDate(best.time) : '');
+        if (!r) continue;
       }
-      body.append(el('tr', {}, el('th', { scope: 'row', text: label }), el('td', { class: valueCls, text: withUnit(r.value, obs) }),
-        el('td', {}, el('a', { href: '#charts?from=' + (r.time - 43200) + '&to=' + (r.time + 43200), text: when })), el('td', {}, note || el('br'))));
+      const when = kind === 'day' ? fDate(r.time + 43200) : fDateTime(r.time);
+      body.append(el('tr', {}, el('th', { scope: 'row', text: label }), el('td', { class: 'num', text: withUnit(r.value, obs) }),
+        el('td', {}, el('a', { href: '#charts?from=' + (r.time - 43200) + '&to=' + (r.time + 43200), text: when }))));
     }
     $('#records-all').replaceChildren(head, body);
 
@@ -1242,8 +1242,8 @@
       cols.map(([k]) => {
         const r = years[y].records[k];
         const v = r && r.value;
-        const cls = 'num' + (isSuspect(k, v) ? ' struck' : v === best[k] ? ' best' : '');
-        return el('td', { class: cls, title: r && r.time ? fDateTime(r.time) : '', text: withUnit(v, obsOf[k]) });
+        if (isSuspect(k, v)) return el('td', { class: 'num muted', title: 'Ignored a suspect ' + withUnit(v, obsOf[k]) + ' on ' + fDateTime(r.time), text: '–' });
+        return el('td', { class: 'num' + (v === best[k] ? ' best' : ''), title: r && r.time ? fDateTime(r.time) : '', text: withUnit(v, obsOf[k]) });
       }))));
     $('#records-years').replaceChildren(yhead, ybody);
   }
