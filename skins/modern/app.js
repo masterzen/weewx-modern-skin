@@ -534,7 +534,10 @@
       const panel = PANELS[id];
       const series = panel[kind];
       const group = this;
-      const ink2 = cssVar('--muted'), grid = cssVar('--grid');
+      // Axis text a shade darker than the muted grey, grid lines a bit firmer.
+      const ink2 = cssVar('--ink2'), grid = cssVar('--line');
+      const axisFont = '12px Inter, ui-sans-serif, system-ui, sans-serif';
+      const labelFont = '600 12px Inter, ui-sans-serif, system-ui, sans-serif';
       const mainObs = series[0].key;
       const totalEl = el('span', { class: 'total' });
       const head = el('div', { class: 'chart-title' }, el('b', { text: panel.title }), totalEl);
@@ -553,22 +556,29 @@
       };
       const axes = [
         {
-          stroke: ink2, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 30, space: 70,
+          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 30, space: 70,
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
         {
-          stroke: ink2, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 52,
-          values: (u, splits) => splits.map((v) => fmt(v, Math.abs(v) < 10 && v % 1 ? 1 : 0)),
+          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 50,
+          label: unitOf(mainObs) || null, labelFont, labelSize: 18, labelGap: 2,
+          // As many decimals as the tick spacing needs (22, 22.5, 23).
+          values: (u, splits) => {
+            const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
+            const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+            return splits.map((v) => fmt(v, d));
+          },
         },
       ];
       if (series.some((s) => s.scale === 'dir')) {
         scales.dir = { range: [0, 360] };
-        axes.push({ scale: 'dir', side: 1, stroke: ink2, grid: { show: false }, ticks: { show: false }, size: 34,
+        axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 34,
           splits: () => [0, 90, 180, 270, 360], values: (u, splits) => splits.map((v) => ['N', 'E', 'S', 'W', 'N'][v / 90]) });
       }
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
-        axes.push({ scale: 'pct', side: 1, stroke: ink2, grid: { show: false }, ticks: { show: false }, size: 40,
+        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 40,
+          label: '%', labelFont, labelSize: 18, labelGap: 2,
           values: (u, splits) => splits.map((v) => v + '%') });
       }
 
@@ -609,7 +619,7 @@
       const u = new uPlot({
         width,
         // Two per row: the same height for all, so the rows line up.
-        height: TWO_COLUMNS.matches ? (this.opts.tall ? 220 : 180) : panel.height || (this.opts.tall ? 190 : 160),
+        height: TWO_COLUMNS.matches ? (this.opts.tall ? 260 : 240) : panel.height || (this.opts.tall ? 210 : 180),
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
         legend: { live: true },
@@ -1601,11 +1611,11 @@
     setInterval(renderStatus, 1000);
 
     S.groups.now = new ChartGroup('now', [
-      { el: $('#now-charts'), panels: ['temp', 'hum', 'press', 'wind', 'rain'] },
-      { el: $('#now-charts-more'), panels: ['solar', 'uv', 'et', 'indoor'] },
+      { el: $('#now-charts'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor'] },
+      { el: $('#now-charts-more'), panels: ['solar', 'uv', 'et'] },
     ], { preset: '24h', onRange: (g) => { $('#now-range-title').textContent = g.title(); } });
     S.groups.charts = new ChartGroup('charts', [
-      { el: $('#charts-all'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'solar', 'uv', 'et', 'indoor'] },
+      { el: $('#charts-all'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor', 'solar', 'uv', 'et'] },
     ], {
       preset: '7d', tall: true,
       onRange: (g) => {
