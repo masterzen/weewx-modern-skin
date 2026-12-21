@@ -214,7 +214,15 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
 
 /* uPlot, Datadog-ish */
 .uplot { font-family: inherit; }
-.u-legend { font-size: 12px; text-align: left; margin: 0 0 0 50px; }
+/* One line of fixed height: a legend that wrapped as the values changed
+   moved the chart under the pointer, which changed the values again
+   (flicker). Values get a minimum width so the text doesn't jump either. */
+.u-legend { font-size: 12px; text-align: left; margin: 0 0 0 50px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 22px; line-height: 22px; }
+.u-legend .u-series { display: inline-block; }
+.u-legend { display: block; max-width: 100%; }
+.u-legend .u-series > * { padding: 0 2px; }
+.u-legend .u-value { display: inline-block; min-width: 4em; }
+.u-legend .u-series:first-child .u-value { min-width: 9.5em; }
 .u-legend .u-series th { font-weight: 500; color: var(--ink2); }
 .u-legend .u-value { color: var(--ink); font-weight: 600; }
 .u-legend .u-series:first-child .u-value { font-weight: 500; color: var(--muted); }
