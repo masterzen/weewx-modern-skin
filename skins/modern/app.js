@@ -338,6 +338,8 @@
   const alpha = (color, a) => (/^#[0-9a-f]{6}$/i.test(color) ? color + a : color);
 
   const NO_TAIL = new Set(['rain', 'ET']);
+  // Axis widths shared by all charts ("1046 mbar", "30 km/h"; "100%", "NNW").
+  const AXIS_LEFT = 76, AXIS_RIGHT = 46;
   // Same breakpoint as the two-column chart grid in app.css.
   const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
   // The live end of the data: the last packet, else the last record.
@@ -587,11 +589,14 @@
       const axes = [
         {
           stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 30, space: 70,
+          border: { show: true, stroke: ink2, width: 1 },
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
         {
           stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
-          size: (u, values) => 14 + Math.max(4, ...(values || []).map((v) => String(v).length)) * 7,
+          border: { show: true, stroke: ink2, width: 1 },
+          // The same width on every chart, so their grids line up.
+          size: AXIS_LEFT,
           // Each tick with its unit, and as many decimals as the spacing
           // needs (22.0 °C, 22.5 °C).
           values: (u, splits) => {
@@ -603,12 +608,12 @@
       ];
       if (series.some((s) => s.scale === 'dir')) {
         scales.dir = { range: [0, 360] };
-        axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 34,
+        axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
           splits: () => [0, 90, 180, 270, 360], values: (u, splits) => splits.map((v) => ['N', 'E', 'S', 'W', 'N'][v / 90]) });
       }
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
-        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 44,
+        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
           values: (u, splits) => splits.map((v) => v + '%') });
       }
 
@@ -619,6 +624,9 @@
         if (st >= 86400) return dtf({ weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000).replace(',', '');
         return fDayShort(ts) + ' ' + fTime(ts) + '–' + fTime(ts + st);
       };
+      // No right-hand axis: keep its room anyway, so every plot area has the
+      // same left and right edges.
+      if (axes.length === 2) axes.push({ side: 1, scale: 'y', show: true, size: AXIS_RIGHT, grid: { show: false }, ticks: { show: false }, values: () => [] });
       const uSeries = [{ value: (u, ts) => (panel.amount ? amountTime(ts) : legendTime(ts, group.res)) }];
       for (const s of series) {
         const color = cssVar(s.color) || s.color;
