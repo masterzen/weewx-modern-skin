@@ -194,11 +194,12 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
 .btn { border: 1px solid var(--line); background: var(--panel); }
 .btn:hover, .seg button:hover { color: var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.chart-stack { display: flex; flex-direction: column; gap: 4px; }
+/* Room between charts, so each reads on its own. */
+.chart-stack { display: flex; flex-direction: column; gap: 24px; }
 .chart-wrap { min-width: 0; }
 /* Wide screens: two charts per row, so each keeps a readable aspect. */
 @media (min-width: 1100px) {
-  .chart-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 8px; }
+  .chart-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px; row-gap: 32px; }
   .chart-stack .u-legend { margin-left: 0; }
 }
 .chart { position: relative; }

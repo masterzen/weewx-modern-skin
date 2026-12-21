@@ -328,13 +328,16 @@
     { id: 'all', label: 'All', span: null },
   ];
 
+  // Slanted labels, as on neowx: a short day name and the date ("Su 20"),
+  // with the time when ticks fall within days.
+  const fDayTick = (ts) => dtf({ weekday: 'short' }).format(ts * 1000).slice(0, 2) + ' ' + String(dayInfo(ts).d).padStart(2, '0');
   function tickLabel(ts, incr) {
     if (incr < 86400) {
       const t = fTime(ts);
-      // Midnight shows the date, as narrow as a time so the labels fit.
-      return t === '00:00' ? fDateShort(ts) : t;
+      if (t === '00:00') return fDayTick(ts);
+      return incr >= 6 * 3600 ? fDayTick(ts) + ' ' + t : t;
     }
-    if (incr < 28 * 86400) return fDateShort(ts);
+    if (incr < 28 * 86400) return fDayTick(ts);
     // Months: the short name, and the year at January, so they fit.
     if (incr < 360 * 86400) return dayInfo(ts).m === 1 ? String(dayInfo(ts).y) : dtf({ month: 'short' }).format(ts * 1000);
     return String(dayInfo(ts).y);
@@ -629,7 +632,9 @@
       const axes = [
         {
           // No vertical grid lines, as on neowx: the time axis is enough.
-          stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 30, space: 40,
+          // Slanted labels, each anchored to a short tick.
+          stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: true, size: 4, stroke: ink2, width: 1 },
+          rotate: 40, size: 54, space: 36,
           border: { show: true, stroke: ink2, width: 1 },
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
