@@ -226,7 +226,7 @@
       title: 'Temperature', height: 210,
       fine: [
         { key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5, fill: true },
-        { key: 'dewpoint', label: 'Dew point', color: '--dew' },
+        { key: 'dewpoint', label: 'Dew point', color: '--dew', fill: true },
         { key: 'appTemp', label: 'Feels like', color: '--feels', width: 1, dash: [4, 4] },
       ],
       day: [
@@ -344,6 +344,27 @@
   const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
   // The live end of the data: the last packet, else the last record.
   const liveEnd = () => Math.max(S.live.generated, S.loop ? S.loop.dateTime : 0);
+
+  // A round step for about 4 to 6 ticks, and the range snapped to it.
+  // Of the round steps giving 3 to 6 intervals, the one that wastes least
+  // room around the data.
+  function niceRange(min, max, clamp) {
+    let span = max - min;
+    if (!(span > 0)) { span = Math.max(Math.abs(max) * 0.1, 1); min -= span / 2; max += span / 2; }
+    const mag = Math.pow(10, Math.floor(Math.log10(span / 4)));
+    let best = null;
+    for (const m of [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20]) {
+      const step = m * mag;
+      const lo = Math.floor(min / step + 1e-9) * step, hi = Math.ceil(max / step - 1e-9) * step;
+      const n = Math.round((hi - lo) / step);
+      if (n < 3 || n > 6) continue;
+      if (!best || hi - lo < best[1] - best[0]) best = [lo, hi, step];
+    }
+    if (!best) { const step = span / 4; best = [min, max, step]; }
+    let [lo, hi, step] = best;
+    if (clamp) { lo = Math.max(lo, clamp[0]); hi = Math.min(hi, clamp[1]); }
+    return [lo, hi, step];
+  }
 
   function showLatest(u) {
     const t = u.data[0];
@@ -576,27 +597,34 @@
       const box = el('div', { class: 'chart' });
       container.append(el('div', { class: 'chart-wrap', id: 'chart-' + this.name + '-' + id }, head, box));
 
+      // The vertical range starts and ends on a round tick (75, 80 ... 90 %),
+      // and the grid uses the same step: the bottom edge is a grid line.
       const scales = { x: { time: true }, y: {} };
-      if (panel.range) scales.y.range = () => panel.range;
-      else if (panel.zero) scales.y.range = (u, min, max) => [0, Math.max(max || 0, 1) * 1.08];
-      else scales.y.range = (u, min, max) => {
-        if (min == null) return [0, 1];
-        const pad = Math.max((max - min) * 0.08, 0.5);
-        let r = [min - pad, max + pad];
-        if (panel.clamp) r = [Math.max(r[0], panel.clamp[0]), Math.min(r[1], panel.clamp[1])];
-        return r;
+      let yStep = 1;
+      scales.y.range = (u, min, max) => {
+        if (panel.range) { yStep = (panel.range[1] - panel.range[0]) / 4; return panel.range; }
+        if (min == null || max == null) { yStep = 0.25; return [0, 1]; }
+        if (panel.zero) min = 0;
+        const [lo, hi, step] = niceRange(min, panel.zero ? Math.max(max, 1) : max, panel.clamp);
+        yStep = step;
+        return [lo, hi];
       };
       const axes = [
         {
-          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 30, space: 70,
+          // No vertical grid lines, as on neowx: the time axis is enough.
+          stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 30, space: 70,
           border: { show: true, stroke: ink2, width: 1 },
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
         {
           stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
-          border: { show: true, stroke: ink2, width: 1 },
           // The same width on every chart, so their grids line up.
           size: AXIS_LEFT,
+          splits: (u, ai, min, max) => {
+            const out = [];
+            for (let v = min; v <= max + yStep / 1e6; v += yStep) out.push(Math.round(v / yStep) * yStep);
+            return out;
+          },
           // Each tick with its unit, and as many decimals as the spacing
           // needs (22.0 °C, 22.5 °C).
           values: (u, splits) => {
