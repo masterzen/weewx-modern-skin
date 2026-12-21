@@ -338,6 +338,8 @@
   const alpha = (color, a) => (/^#[0-9a-f]{6}$/i.test(color) ? color + a : color);
 
   const NO_TAIL = new Set(['rain', 'ET']);
+  // Same breakpoint as the two-column chart grid in app.css.
+  const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
   // The live end of the data: the last packet, else the last record.
   const liveEnd = () => Math.max(S.live.generated, S.loop ? S.loop.dateTime : 0);
 
@@ -603,10 +605,11 @@
         const j = series.findIndex((x) => x.key === s.band);
         if (j >= 0) bands.push({ series: [i + 1, j + 1], fill: alpha(cssVar(s.color), '2e') });
       });
-      const width = Math.max(container.clientWidth, 280);
+      const width = Math.max(box.clientWidth, 280);
       const u = new uPlot({
         width,
-        height: panel.height || (this.opts.tall ? 190 : 160),
+        // Two per row: the same height for all, so the rows line up.
+        height: TWO_COLUMNS.matches ? (this.opts.tall ? 220 : 180) : panel.height || (this.opts.tall ? 190 : 160),
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
         legend: { live: true },
@@ -1627,6 +1630,8 @@
       const a = Date.parse($('#pick-from').value), b = Date.parse($('#pick-to').value);
       if (isFinite(a) && isFinite(b) && b >= a) S.groups.charts.setFixed(a / 1000, b / 1000 + 86400);
     });
+    // One or two charts per row: rebuild them at their new size.
+    TWO_COLUMNS.addEventListener('change', () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild()));
     // Redraw charts when the colour scheme changes (their colours are read once).
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild()));
 
