@@ -225,7 +225,7 @@
     temp: {
       title: 'Temperature', height: 210,
       fine: [
-        { key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5 },
+        { key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5, fill: true },
         { key: 'dewpoint', label: 'Dew point', color: '--dew' },
         { key: 'appTemp', label: 'Feels like', color: '--feels', width: 1, dash: [4, 4] },
       ],
@@ -247,7 +247,7 @@
     },
     press: {
       title: 'Pressure',
-      fine: [{ key: 'barometer', label: 'Sea level', color: '--press', width: 2.5 }],
+      fine: [{ key: 'barometer', label: 'Sea level', color: '--press', width: 2.5, fill: true }],
       day: [
         { key: 'barometer_max', label: 'High', color: '--press', width: 0, band: 'barometer_min' },
         { key: 'barometer', label: 'Average', color: '--press', width: 1.5 },
@@ -272,7 +272,7 @@
       title: 'Rain', height: 130,
       fine: [{ key: 'rain', label: 'Rain', color: '--rain', bars: true }],
       day: [{ key: 'rain', label: 'Rain', color: '--rain', bars: true }],
-      zero: true, total: 'rain',
+      zero: true, total: 'rain', amount: true,
     },
     solar: {
       title: 'Solar radiation',
@@ -293,12 +293,12 @@
       title: 'ET (evapotranspiration)', height: 130,
       fine: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
       day: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
-      zero: true, total: 'ET',
+      zero: true, total: 'ET', amount: true,
     },
     indoor: {
       title: 'Indoors',
       fine: [
-        { key: 'inTemp', label: 'Temperature', color: '--intemp', width: 2 },
+        { key: 'inTemp', label: 'Temperature', color: '--intemp', width: 2, fill: true },
         { key: 'inHumidity', label: 'Humidity', color: '--inhum', width: 2, scale: 'pct' },
       ],
       day: [
@@ -463,12 +463,42 @@
       this.cols = cols;
       const shown = this.tailed(cols);
       for (const p of this.plots) {
-        const data = [shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))];
+        const data = this.plotData(p, shown, cols);
         p.u.setData(data, false);
         p.u.setScale('x', { min: from, max: to });
         showLatest(p.u);
         this.updateTitle(p, cols);
       }
+    }
+
+    plotData(p, shown, cols) {
+      if (PANELS[p.id].amount) return this.amounts(p, cols);
+      return [shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))];
+    }
+
+    // Amounts (rain, ET) summed into buckets wide enough to read as bars:
+    // 15 minutes over a few hours, hours over days, days beyond.
+    amounts(p, cols) {
+      const span = this.to - this.from;
+      let step = span <= 6 * 3600 + 60 ? 900 : span <= 10 * 86400 ? 3600 : 86400;
+      if (this.res === 'day') step = 86400;
+      if (this.res === 'hour' && step < 3600) step = 3600;
+      const keyOf = (ts) => {
+        if (step < 86400) return Math.floor(ts / step) * step;
+        const d = dayInfo(ts + 1);
+        return ts - d.hour * 3600 - (ts % 3600); // local midnight
+      };
+      const t = [], vals = p.series.map(() => []);
+      cols.t.forEach((ts, i) => {
+        const k = keyOf(ts);
+        if (!t.length || t[t.length - 1] !== k) { t.push(k); vals.forEach((v) => v.push(null)); }
+        p.series.forEach((s, j) => {
+          const v = cols[s.key] && cols[s.key][i];
+          if (isNum(v)) vals[j][vals[j].length - 1] = (vals[j][vals[j].length - 1] || 0) + v;
+        });
+      });
+      this.amountStep = step;
+      return [t, ...vals];
     }
 
     // A range that ends now: after the last average, the 1-minute records
@@ -507,7 +537,7 @@
       const { from, to } = this.resolve();
       const shown = this.tailed(this.cols);
       for (const p of this.plots) {
-        p.u.setData([shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))], false);
+        p.u.setData(this.plotData(p, shown, this.cols), false);
         p.u.setScale('x', { min: from, max: to });
         showLatest(p.u);
       }
@@ -535,7 +565,7 @@
       const series = panel[kind];
       const group = this;
       // Axis text a shade darker than the muted grey, grid lines a bit firmer.
-      const ink2 = cssVar('--ink2'), grid = cssVar('--line');
+      const ink2 = cssVar('--chart-ink'), grid = cssVar('--chart-grid');
       const axisFont = '12px Inter, ui-sans-serif, system-ui, sans-serif';
       const labelFont = '600 12px Inter, ui-sans-serif, system-ui, sans-serif';
       const mainObs = series[0].key;
@@ -560,13 +590,14 @@
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
         {
-          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false }, size: 50,
-          label: unitOf(mainObs) || null, labelFont, labelSize: 18, labelGap: 2,
-          // As many decimals as the tick spacing needs (22, 22.5, 23).
+          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
+          size: (u, values) => 14 + Math.max(4, ...(values || []).map((v) => String(v).length)) * 7,
+          // Each tick with its unit, and as many decimals as the spacing
+          // needs (22.0 °C, 22.5 °C).
           values: (u, splits) => {
             const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
             const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
-            return splits.map((v) => fmt(v, d));
+            return splits.map((v) => withUnit(v, mainObs, d));
           },
         },
       ];
@@ -577,12 +608,18 @@
       }
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
-        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 40,
-          label: '%', labelFont, labelSize: 18, labelGap: 2,
+        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 44,
           values: (u, splits) => splits.map((v) => v + '%') });
       }
 
-      const uSeries = [{ value: (u, ts) => legendTime(ts, group.res) }];
+      // Amount bars cover their own buckets: give each bar's time range.
+      const amountTime = (ts) => {
+        if (ts == null) return '';
+        const st = group.amountStep || 3600;
+        if (st >= 86400) return dtf({ weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000).replace(',', '');
+        return fDayShort(ts) + ' ' + fTime(ts) + '–' + fTime(ts + st);
+      };
+      const uSeries = [{ value: (u, ts) => (panel.amount ? amountTime(ts) : legendTime(ts, group.res)) }];
       for (const s of series) {
         const color = cssVar(s.color) || s.color;
         const conf = {
@@ -595,11 +632,23 @@
           value: (u, v) => (s.scale === 'dir' ? (isNum(v) ? compass(v) + ' ' + fmt(v, 0) + '°' : '–') : withUnit(v, s.key)),
         };
         if (s.dash) conf.dash = s.dash;
-        if (s.fill) conf.fill = alpha(color, '1f');
+        // Shade below the curve, fading downwards.
+        if (s.fill) {
+          conf.fill = (uu) => {
+            // Before the first layout the plot box has no size yet.
+            if (!isFinite(uu.bbox.top) || !(uu.bbox.height > 0)) return alpha(color, '22');
+            const g = uu.ctx.createLinearGradient(0, uu.bbox.top, 0, uu.bbox.top + uu.bbox.height);
+            g.addColorStop(0, alpha(color, '55'));
+            g.addColorStop(1, alpha(color, '05'));
+            return g;
+          };
+          conf.fillTo = (uu, si) => uu.scales[uu.series[si].scale].min;
+        }
+        // Amounts: outlined bars with a light fill.
         if (s.bars) {
-          conf.paths = uPlot.paths.bars({ size: [0.75, 40], align: 1 });
-          conf.fill = alpha(color, 'cc');
-          conf.width = 0;
+          conf.paths = uPlot.paths.bars({ size: [0.8, 60], align: 1 });
+          conf.fill = alpha(color, '33');
+          conf.width = 2;
         }
         if (s.points) {
           conf.paths = () => null;
@@ -900,11 +949,6 @@
 
     $('#now-tiles').replaceChildren(...tiles);
     renderSky();
-    // Until loop packets come, the strip shows the last records.
-    if (!S.loop) {
-      const r = L.recent;
-      S.strip = r.t.map((t, i) => [t + 60, r.outTemp[i]]).filter(([t, v]) => t >= L.generated - 600 && isNum(v));
-    }
     drawStrip();
     // The archive record is older than the last packet: put the packet back.
     if (S.loop && S.loop.dateTime > L.generated) applyLoop(S.loop, true);
@@ -913,18 +957,23 @@
   // ---------------------------------------------------------------- loop
   // The latest LOOP packet (bin/user/modern_live.py writes data/loop.json
   // every couple of seconds), applied to the Now page in place.
+  // The temperature card's strip: the last 6 hours of records, then the
+  // loop packets that came after the last one.
+  const STRIP_SPAN = 6 * 3600;
   function drawStrip() {
     const svg = $('#now-strip');
-    const all = S.strip || [];
-    const end = all.length ? all[all.length - 1][0] : 0;
-    const pts = all.filter(([t]) => t >= end - 600);
-    S.strip = pts;
+    const r = S.live.recent;
+    const pts = r.t.map((t, i) => [t + 60, r.outTemp[i]]).filter(([, v]) => isNum(v));
+    const lastRec = pts.length ? pts[pts.length - 1][0] : 0;
+    for (const p of S.loopBuf || []) if (p.dateTime > lastRec && isNum(p.outTemp)) pts.push([p.dateTime, p.outTemp]);
+    const end = pts.length ? pts[pts.length - 1][0] : 0;
+    const t0 = end - STRIP_SPAN;
+    while (pts.length && pts[0][0] < t0) pts.shift();
     if (pts.length < 2) { svg.replaceChildren(); $('#now-strip-range').textContent = ''; return; }
-    const t0 = end - 600;
     const vals = pts.map(([, v]) => v);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (hi - lo < 0.4) { const mid = (hi + lo) / 2; lo = mid - 0.2; hi = mid + 0.2; }
-    const x = (t) => ((t - t0) / 600) * 300, y = (v) => 40 - ((v - lo) / (hi - lo)) * 36;
+    const x = (t) => ((t - t0) / STRIP_SPAN) * 300, y = (v) => 40 - ((v - lo) / (hi - lo)) * 36;
     const d = pts.map(([t, v], i) => (i ? 'L' : 'M') + x(t).toFixed(1) + ',' + y(v).toFixed(1)).join('');
     const [lt, lv] = pts[pts.length - 1];
     svg.replaceChildren(
@@ -981,11 +1030,7 @@
         setTimeout(() => drops.remove(), 1600);
       }
     }
-    if (isNum(pkt.outTemp)) {
-      const last = S.strip[S.strip.length - 1];
-      if (!last || pkt.dateTime > last[0]) S.strip.push([pkt.dateTime, pkt.outTemp]);
-      drawStrip();
-    }
+    drawStrip();
     setWhen(pkt.dateTime);
     if (!quiet) {
       const dot = $('#live-status .dot');

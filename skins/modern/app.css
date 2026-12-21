@@ -3,6 +3,8 @@
   --panel: #FFFFFF;
   --line: #E3E6EB;
   --grid: #EDEFF2;
+  --chart-grid: #CDD2D9;
+  --chart-ink: #20252C;
   --ink: #14171C;
   --ink2: #3A414C;
   --muted: #5B6370;
@@ -39,6 +41,8 @@
     --panel: #171A20;
     --line: #262B33;
     --grid: #22262D;
+    --chart-grid: #3B424C;
+    --chart-ink: #DDE1E6;
     --ink: #ECEEF1;
     --ink2: #C3C8D0;
     --muted: #949BA6;
