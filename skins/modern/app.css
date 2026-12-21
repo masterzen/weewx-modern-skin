@@ -213,7 +213,8 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
 .date-pick button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--accent-bg); color: var(--accent-fg); cursor: pointer; }
 
 /* uPlot, Datadog-ish */
-.uplot { font-family: inherit; }
+/* uPlot sizes itself to its content: a long legend would widen the page. */
+.uplot { font-family: inherit; width: auto; max-width: 100%; overflow: hidden; }
 /* One line of fixed height: a legend that wrapped as the values changed
    moved the chart under the pointer, which changed the values again
    (flicker). Values get a minimum width so the text doesn't jump either. */

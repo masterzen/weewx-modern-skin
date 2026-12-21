@@ -133,6 +133,14 @@
       wd: (new Date(utc).getUTCDay() + 6) % 7, // Monday = 0
     };
   }
+  const DAY = 86400, WEEK = 7 * DAY, MONTH = 30.44 * DAY;
+  // Midnight of a local date (the day may overflow: 0 or 35 is fine).
+  function localMidnight(y, m, d) {
+    const t = Date.UTC(y, m - 1, d) / 1000;
+    const h = dayInfo(t).hour; // that UTC midnight seen locally
+    const sameDay = dayInfo(t).d === new Date(t * 1000).getUTCDate();
+    return sameDay ? t - h * 3600 : t + (24 - h) * 3600;
+  }
   // Day of year in a non-leap year, so the same date lines up across years.
   function mdDoy(md) {
     const [m, d] = md.split('-').map(Number);
@@ -327,7 +335,8 @@
       return t === '00:00' ? fDateShort(ts) : t;
     }
     if (incr < 28 * 86400) return fDateShort(ts);
-    if (incr < 360 * 86400) return fMonthYear(ts);
+    // Months: the short name, and the year at January, so they fit.
+    if (incr < 360 * 86400) return dayInfo(ts).m === 1 ? String(dayInfo(ts).y) : dtf({ month: 'short' }).format(ts * 1000);
     return String(dayInfo(ts).y);
   }
   function legendTime(ts, res) {
@@ -500,17 +509,24 @@
       return [shown.t, ...p.series.map((s) => shown[s.key] || shown.t.map(() => null))];
     }
 
-    // Amounts (rain, ET) summed into buckets wide enough to read as bars:
-    // 15 minutes over a few hours, hours over days, days beyond.
+    // Amounts (rain, ET) summed into buckets wide enough to read as bars,
+    // about 10 px each at least: 15 minutes over a few hours, hours over a
+    // day, days over a month, months over a year. Buckets follow local time.
     amounts(p, cols) {
       const span = this.to - this.from;
-      let step = span <= 6 * 3600 + 60 ? 900 : span <= 10 * 86400 ? 3600 : 86400;
-      if (this.res === 'day') step = 86400;
-      if (this.res === 'hour' && step < 3600) step = 3600;
+      const plotWidth = Math.max(200, ((p.box && p.box.clientWidth) || 600) - AXIS_LEFT - AXIS_RIGHT);
+      const maxBars = Math.max(8, Math.floor(plotWidth / 10));
+      const minStep = this.res === 'day' ? DAY : this.res === 'hour' ? 3600 : 900;
+      const steps = [900, 1800, 3600, 3 * 3600, 6 * 3600, DAY, WEEK, MONTH].filter((s) => s >= minStep);
+      const step = steps.find((s) => span / s <= maxBars) || MONTH;
       const keyOf = (ts) => {
-        if (step < 86400) return Math.floor(ts / step) * step;
-        const d = dayInfo(ts + 1);
-        return ts - d.hour * 3600 - (ts % 3600); // local midnight
+        if (step < 3600) return Math.floor(ts / step) * step;
+        const d = dayInfo(ts);
+        const hourStart = ts - (ts % 3600);
+        if (step < DAY) return hourStart - (d.hour % (step / 3600)) * 3600;
+        if (step === DAY) return localMidnight(d.y, d.m, d.d);
+        if (step === WEEK) return localMidnight(d.y, d.m, d.d - d.wd);
+        return localMidnight(d.y, d.m, 1);
       };
       const t = [], vals = p.series.map(() => []);
       cols.t.forEach((ts, i) => {
@@ -634,7 +650,8 @@
           // needs (22.0 °C, 22.5 °C).
           values: (u, splits) => {
             const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
-            const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+            let d = 0;
+            while (d < 3 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-6) d++;
             yLabels = splits.map((v) => [v, withUnit(v, mainObs, d)]);
             return yLabels.map((l) => l[1]);
           },
@@ -667,6 +684,8 @@
       const amountTime = (ts) => {
         if (ts == null) return '';
         const st = group.amountStep || 3600;
+        if (st === MONTH) return dtf({ month: 'long', year: 'numeric' }).format(ts * 1000);
+        if (st === WEEK) return 'Week of ' + fDayShort(ts) + '/' + dayInfo(ts).y;
         if (st >= 86400) return dtf({ weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000).replace(',', '');
         return fDayShort(ts) + ' ' + fTime(ts) + '–' + fTime(ts + st);
       };
