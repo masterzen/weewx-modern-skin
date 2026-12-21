@@ -617,7 +617,11 @@
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
         {
-          stroke: ink2, font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
+          // uPlot centres the labels on their line, so the lowest one runs
+          // into the time axis: it draws them invisibly here and drawYLabels
+          // paints them just above their line instead.
+          stroke: 'transparent', font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
+          border: { show: true, stroke: ink2, width: 1 },
           // The same width on every chart, so their grids line up.
           size: AXIS_LEFT,
           splits: (u, ai, min, max) => {
@@ -630,10 +634,23 @@
           values: (u, splits) => {
             const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
             const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
-            return splits.map((v) => withUnit(v, mainObs, d));
+            yLabels = splits.map((v) => [v, withUnit(v, mainObs, d)]);
+            return yLabels.map((l) => l[1]);
           },
         },
       ];
+      let yLabels = [];
+      const drawYLabels = (uu) => {
+        const ctx = uu.ctx, r = devicePixelRatio || 1;
+        ctx.save();
+        ctx.font = axisFont.replace(/^(\d+)px/, (m, n) => n * r + 'px');
+        ctx.fillStyle = ink2;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        const x = uu.bbox.left - 6 * r;
+        for (const [v, text] of yLabels) ctx.fillText(text, x, uu.valToPos(v, 'y', true) - 1 * r);
+        ctx.restore();
+      };
       if (series.some((s) => s.scale === 'dir')) {
         scales.dir = { range: [0, 360] };
         axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
@@ -707,6 +724,8 @@
         height: TWO_COLUMNS.matches ? (this.opts.tall ? 260 : 240) : panel.height || (this.opts.tall ? 210 : 180),
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
+        // Room above the top line for its label.
+        padding: [16, 0, 0, 0],
         legend: { live: true },
         cursor: {
           sync: { key: this.syncKey },
@@ -715,6 +734,7 @@
         },
         select: { show: true },
         hooks: {
+          draw: [drawYLabels],
           // Away from the cursor, the legend shows the latest values.
           setCursor: [(uu) => { if (uu.cursor.idx == null) showLatest(uu); }],
           setSelect: [(uu) => {
