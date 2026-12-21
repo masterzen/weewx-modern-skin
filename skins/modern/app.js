@@ -323,7 +323,8 @@
   function tickLabel(ts, incr) {
     if (incr < 86400) {
       const t = fTime(ts);
-      return t === '00:00' ? fDayShort(ts) : t;
+      // Midnight shows the date, as narrow as a time so the labels fit.
+      return t === '00:00' ? fDateShort(ts) : t;
     }
     if (incr < 28 * 86400) return fDateShort(ts);
     if (incr < 360 * 86400) return fMonthYear(ts);
@@ -612,7 +613,7 @@
       const axes = [
         {
           // No vertical grid lines, as on neowx: the time axis is enough.
-          stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 30, space: 70,
+          stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: 30, space: 40,
           border: { show: true, stroke: ink2, width: 1 },
           values: (u, splits, ai, space, incr) => splits.map((ts) => tickLabel(ts, incr)),
         },
