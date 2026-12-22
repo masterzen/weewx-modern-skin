@@ -1066,7 +1066,7 @@
     tiles.push(tile('press', 'Barometer', live('barometer', c.barometer), ' ' + (S.units.barometer || ''), [
       el('div', { class: 'sub' + (ptWords && /fast/.test(ptWords) ? ' good' : ''), text: (pt > 0 ? '↑ ' : pt < 0 ? '↓ ' : '→ ') + signed(pt, 1) + ' in 3 h · ' + ptWords }),
       'Today ' + fmt(today.barometer.min, 1) + ' – ' + fmt(today.barometer.max, 1),
-    ], spark(last24('barometer'), '--press')));
+    ], spark(last24('barometer'), '--press', { fill: true })));
 
     const bf = beaufort(c.windSpeed);
     tiles.push(tile('wind', 'Wind', [live('windSpeed', c.windSpeed), el('span', { class: 'unit' }, '\u202f' + (S.units.windSpeed || '') + ' ', el('span', { 'data-live-dir': '', text: c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : '' }))], null, [
@@ -1096,7 +1096,7 @@
     tiles.push(tile('indoor', 'Indoor temperature', live('inTemp', c.inTemp), S.units.inTemp || '', [
       'Today ' + withUnit(today.inTemp.min, 'inTemp') + ' – ' + withUnit(today.inTemp.max, 'inTemp'),
       isNum(it) && Math.abs(it) >= 0.2 ? signed(it, 1) + '° in the last hour' : (isNum(c.inTemp) && isNum(c.outTemp) ? fmt(Math.abs(c.inTemp - c.outTemp), 1) + '° ' + (c.inTemp >= c.outTemp ? 'warmer' : 'cooler') + ' than outside' : ''),
-    ], spark(last24('inTemp'), '--intemp')));
+    ], spark(last24('inTemp'), '--intemp', { fill: true })));
 
     tiles.push(tile('indoor', 'Indoor humidity', live('inHumidity', c.inHumidity), ' %', [
       'Today ' + fmt(today.inHumidity.min, 0) + ' – ' + fmt(today.inHumidity.max, 0) + ' %',

@@ -4,10 +4,11 @@
   --line: #E3E6EB;
   --grid: #EDEFF2;
   --chart-grid: #CDD2D9;
-  /* Chart backgrounds: night, day and the twilight between, as on sofaskin. */
-  --chart-night: #EBF8FB;
-  --chart-day: #FDFCEA;
-  --chart-dusk: #E9F6E4;
+  /* Chart backgrounds: night, day and the twilight between, as on sofaskin,
+     but neutral so they don't tint the shading under the curves. */
+  --chart-night: #F1F2F4;
+  --chart-day: #FFFFFF;
+  --chart-dusk: #F7F8F9;
   --chart-ink: #20252C;
   --ink: #14171C;
   --ink2: #3A414C;
@@ -46,9 +47,9 @@
     --line: #262B33;
     --grid: #22262D;
     --chart-grid: #3B424C;
-    --chart-night: #141B24;
-    --chart-day: #1F2128;
-    --chart-dusk: #182320;
+    --chart-night: #13151A;
+    --chart-day: #1C1F26;
+    --chart-dusk: #181B21;
     --chart-ink: #DDE1E6;
     --ink: #ECEEF1;
     --ink2: #C3C8D0;
