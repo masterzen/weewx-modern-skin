@@ -141,6 +141,24 @@
     const sameDay = dayInfo(t).d === new Date(t * 1000).getUTCDate();
     return sameDay ? t - h * 3600 : t + (24 - h) * 3600;
   }
+  // Sunrise and sunset (unix seconds) on the day around a moment, at a place:
+  // the usual sunrise equation, good to a minute or two.
+  function sunTimes(ts, lat, lon) {
+    const rad = Math.PI / 180;
+    const n = Math.round(ts / 86400 + 2440587.5 - 2451545 + 0.0008);
+    const jStar = n - lon / 360;
+    const m = (357.5291 + 0.98560028 * jStar) % 360;
+    const c = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad);
+    const lambda = (m + c + 180 + 102.9372) % 360;
+    const transit = 2451545 + jStar + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lambda * rad);
+    const sinDec = Math.sin(lambda * rad) * Math.sin(23.44 * rad);
+    const cosDec = Math.cos(Math.asin(sinDec));
+    const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sinDec) / (Math.cos(lat * rad) * cosDec);
+    if (cosW >= 1 || cosW <= -1) return null; // polar night or day
+    const w = Math.acos(cosW) / rad;
+    const toUnix = (j) => (j - 2440587.5) * 86400;
+    return [toUnix(transit - w / 360), toUnix(transit + w / 360)];
+  }
   // Day of year in a non-leap year, so the same date lines up across years.
   function mdDoy(md) {
     const [m, d] = md.split('-').map(Number);
@@ -232,15 +250,25 @@
   const PANELS = {
     temp: {
       title: 'Temperature', height: 210,
-      fine: [
-        { key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5, fill: true },
-        { key: 'dewpoint', label: 'Dew point', color: '--dew', fill: true },
-        { key: 'appTemp', label: 'Feels like', color: '--feels', width: 1, dash: [4, 4] },
-      ],
+      fine: [{ key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5, fill: true }],
       day: [
         { key: 'outTemp_max', label: 'High', color: '--temp', width: 1.5, band: 'outTemp_min' },
         { key: 'outTemp_min', label: 'Low', color: '--dew', width: 1.5 },
         { key: 'outTemp', label: 'Average', color: '--feels', width: 1, dash: [4, 4] },
+      ],
+    },
+    // The temperature again, against what it feels like and the dew point.
+    dew: {
+      title: 'Dew point and feels like',
+      fine: [
+        { key: 'outTemp', label: 'Outside', color: '--temp', width: 1.5 },
+        { key: 'dewpoint', label: 'Dew point', color: '--dew', width: 2, fill: true },
+        { key: 'appTemp', label: 'Feels like', color: '--feels', width: 1, dash: [4, 4] },
+      ],
+      day: [
+        { key: 'outTemp', label: 'Outside', color: '--temp', width: 1.5 },
+        { key: 'dewpoint', label: 'Dew point', color: '--dew', width: 2, fill: true },
+        { key: 'appTemp_min', label: 'Coldest feel', color: '--feels', width: 1, dash: [4, 4] },
       ],
     },
     hum: {
@@ -254,7 +282,7 @@
       clamp: [0, 100],
     },
     press: {
-      title: 'Pressure',
+      title: 'Barometer',
       fine: [{ key: 'barometer', label: 'Sea level', color: '--press', width: 2.5, fill: true }],
       day: [
         { key: 'barometer_max', label: 'High', color: '--press', width: 0, band: 'barometer_min' },
@@ -328,14 +356,13 @@
     { id: 'all', label: 'All', span: null },
   ];
 
-  // Slanted labels, as on neowx: a short day name and the date ("Su 20"),
-  // with the time when ticks fall within days.
+  // Slanted labels, as on neowx: a short day name and the date ("Su 20")
+  // at midnight, the time in between.
   const fDayTick = (ts) => dtf({ weekday: 'short' }).format(ts * 1000).slice(0, 2) + ' ' + String(dayInfo(ts).d).padStart(2, '0');
   function tickLabel(ts, incr) {
     if (incr < 86400) {
       const t = fTime(ts);
-      if (t === '00:00') return fDayTick(ts);
-      return incr >= 6 * 3600 ? fDayTick(ts) + ' ' + t : t;
+      return t === '00:00' ? fDayTick(ts) : t;
     }
     if (incr < 28 * 86400) return fDayTick(ts);
     // Months: the short name, and the year at January, so they fit.
@@ -352,7 +379,7 @@
 
   const NO_TAIL = new Set(['rain', 'ET']);
   // Axis widths shared by all charts ("1046 mbar", "30 km/h"; "100%", "NNW").
-  const AXIS_LEFT = 76, AXIS_RIGHT = 46;
+  const AXIS_LEFT = 52, AXIS_RIGHT = 40;
   // Same breakpoint as the two-column chart grid in app.css.
   const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
   // The live end of the data: the last packet, else the last record.
@@ -651,18 +678,52 @@
             for (let v = min; v <= max + yStep / 1e6; v += yStep) out.push(Math.round(v / yStep) * yStep);
             return out;
           },
-          // Each tick with its unit, and as many decimals as the spacing
-          // needs (22.0 °C, 22.5 °C).
+          // Plain numbers, with as many decimals as the spacing needs
+          // (22.0, 22.5); the unit sits once at the top, as on sofaskin.
           values: (u, splits) => {
             const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
             let d = 0;
             while (d < 3 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-6) d++;
-            yLabels = splits.map((v) => [v, withUnit(v, mainObs, d)]);
+            yLabels = splits.map((v) => [v, fmt(v, d)]);
             return yLabels.map((l) => l[1]);
           },
         },
       ];
+      // Night, day and twilight behind the plot, as on sofaskin, over ranges
+      // short enough for the days to show.
+      const night = cssVar('--chart-night'), day = cssVar('--chart-day'), dusk = cssVar('--chart-dusk');
+      const drawSky = (uu) => {
+        const st = S.meta && S.meta.station;
+        const { min, max } = uu.scales.x;
+        if (!st || !isNum(st.latitude) || !isNum(min) || max - min > 15 * DAY) return;
+        const ctx = uu.ctx, { left, top, width, height } = uu.bbox;
+        const xOf = (t) => uu.valToPos(t, 'x', true);
+        const tw = 2400; // the twilight on each side, in seconds
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, top, width, height);
+        ctx.clip();
+        ctx.fillStyle = night;
+        ctx.fillRect(left, top, width, height);
+        for (let t = min - DAY; t < max + DAY; t += DAY) {
+          const sun = sunTimes(t, st.latitude, st.longitude);
+          if (!sun) continue;
+          const a = xOf(sun[0] - tw), b = xOf(sun[1] + tw);
+          if (b < left || a > left + width || !(b > a)) continue;
+          const g = ctx.createLinearGradient(a, 0, b, 0), edge = (2 * tw) / (sun[1] - sun[0] + 2 * tw);
+          g.addColorStop(0, night);
+          g.addColorStop(edge / 2, dusk);
+          g.addColorStop(edge, day);
+          g.addColorStop(1 - edge, day);
+          g.addColorStop(1 - edge / 2, dusk);
+          g.addColorStop(1, night);
+          ctx.fillStyle = g;
+          ctx.fillRect(a, top, b - a, height);
+        }
+        ctx.restore();
+      };
       let yLabels = [];
+      const yUnit = unitOf(mainObs);
       const drawYLabels = (uu) => {
         const ctx = uu.ctx, r = devicePixelRatio || 1;
         ctx.save();
@@ -672,6 +733,12 @@
         ctx.textBaseline = 'bottom';
         const x = uu.bbox.left - 6 * r;
         for (const [v, text] of yLabels) ctx.fillText(text, x, uu.valToPos(v, 'y', true) - 1 * r);
+        // The units, above the top labels: left for the main axis, right
+        // for a percentage axis.
+        const top = uu.bbox.top - 18 * r;
+        ctx.font = axisFont.replace(/^(\d+)px/, (m, n) => n * r + 'px').replace(/^/, '600 ');
+        if (yUnit) ctx.fillText(yUnit, x, top);
+        if (uu.scales.pct) { ctx.textAlign = 'left'; ctx.fillText('%', uu.bbox.left + uu.bbox.width + 6 * r, top); }
         ctx.restore();
       };
       if (series.some((s) => s.scale === 'dir')) {
@@ -682,7 +749,7 @@
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
         axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
-          values: (u, splits) => splits.map((v) => v + '%') });
+          values: (u, splits) => splits.map((v) => String(v)) });
       }
 
       // Amount bars cover their own buckets: give each bar's time range.
@@ -749,8 +816,8 @@
         height: TWO_COLUMNS.matches ? (this.opts.tall ? 260 : 240) : panel.height || (this.opts.tall ? 210 : 180),
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
-        // Room above the top line for its label.
-        padding: [16, 0, 0, 0],
+        // Room above the top line for its label and the unit.
+        padding: [34, 0, 0, 0],
         legend: { live: true },
         cursor: {
           sync: { key: this.syncKey },
@@ -759,6 +826,7 @@
         },
         select: { show: true },
         hooks: {
+          drawClear: [drawSky],
           draw: [drawYLabels],
           // Away from the cursor, the legend shows the latest values.
           setCursor: [(uu) => { if (uu.cursor.idx == null) showLatest(uu); }],
@@ -838,15 +906,21 @@
     });
     return d;
   }
-  function sparkBars(values, w, h, hi) {
-    const n = values.length;
-    hi = hi || maxOf(values) || 1;
-    const bw = Math.max(w / n, 1);
+  // Amounts as small rectangles: the 5-minute values summed by the hour,
+  // with a gap between bars.
+  function sparkBars(values, w, h, per) {
+    per = per || 12;
+    const sums = [];
+    for (let i = 0; i < values.length; i += per) {
+      const chunk = values.slice(i, i + per).filter(isNum);
+      sums.push(chunk.length ? chunk.reduce((a, b) => a + b, 0) : null);
+    }
+    const n = sums.length, hi = maxOf(sums) || 1, slot = w / n, gap = Math.min(slot * 0.3, 4);
     let d = '';
-    values.forEach((v, i) => {
+    sums.forEach((v, i) => {
       if (!isNum(v) || v <= 0) return;
-      const bh = Math.max((v / hi) * (h - 2), 1);
-      d += 'M' + (i * w / n).toFixed(1) + ',' + h + 'v' + (-bh).toFixed(1) + 'h' + bw.toFixed(1) + 'v' + bh.toFixed(1) + 'Z';
+      const bh = Math.max((v / hi) * (h - 2), 2);
+      d += 'M' + (i * slot + gap / 2).toFixed(1) + ',' + h + 'v' + (-bh).toFixed(1) + 'h' + (slot - gap).toFixed(1) + 'v' + bh.toFixed(1) + 'Z';
     });
     return d;
   }
@@ -855,7 +929,7 @@
     const w = 300, h = 36;
     const color = 'var(' + colorVar + ')';
     const svg = sv('svg', { class: 'spark', viewBox: '0 0 ' + w + ' ' + h, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    if (opts.bars) svg.append(sv('path', { d: sparkBars(values, w, h), fill: color }));
+    if (opts.bars) svg.append(sv('path', { d: sparkBars(values, w, h), fill: color, 'fill-opacity': '0.35', stroke: color, 'stroke-width': '1.5', 'vector-effect': 'non-scaling-stroke' }));
     else {
       const d = sparkPath(values, w, h, opts.lo, opts.hi);
       if (opts.fill && d) svg.append(sv('path', { d: d + 'L' + w + ',' + h + 'L0,' + h + 'Z', fill: color, 'fill-opacity': '0.15', stroke: 'none' }));
@@ -989,7 +1063,7 @@
 
     const pt = L.trend.barometer_3h;
     const ptWords = pressureTrend(pt);
-    tiles.push(tile('press', 'Pressure', live('barometer', c.barometer), ' ' + (S.units.barometer || ''), [
+    tiles.push(tile('press', 'Barometer', live('barometer', c.barometer), ' ' + (S.units.barometer || ''), [
       el('div', { class: 'sub' + (ptWords && /fast/.test(ptWords) ? ' good' : ''), text: (pt > 0 ? '↑ ' : pt < 0 ? '↓ ' : '→ ') + signed(pt, 1) + ' in 3 h · ' + ptWords }),
       'Today ' + fmt(today.barometer.min, 1) + ' – ' + fmt(today.barometer.max, 1),
     ], spark(last24('barometer'), '--press')));
@@ -997,24 +1071,25 @@
     const bf = beaufort(c.windSpeed);
     tiles.push(tile('wind', 'Wind', [live('windSpeed', c.windSpeed), el('span', { class: 'unit' }, '\u202f' + (S.units.windSpeed || '') + ' ', el('span', { 'data-live-dir': '', text: c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : '' }))], null, [
       el('div', { class: 'sub' }, 'Gusts ', liveU('windGust', c.windGust), bf ? ' · Beaufort ' + bf.force : ''),
-      'Today’s strongest ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTimeS(today.windGust.maxtime) : ''),
+      'Max ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTime(today.windGust.maxtime) : ''),
     ], spark(last24('windSpeed'), '--wind', { lo: 0, fill: true }), compassIcon(c.windSpeed > 0 ? c.windDir : null)));
 
     tiles.push(tile('rain', 'Rain today', live('dayRain', today.rain.sum), ' ' + (S.units.rain || ''), [
-      el('div', { class: 'sub' }, 'Rate ', liveU('rainRate', c.rainRate), ' · yesterday ' + withUnit(L.totals.rain_yesterday, 'rain')),
-      'Month ' + withUnit(L.totals.rain_month, 'rain') + ' · year ' + withUnit(L.totals.rain_year, 'rain', 0),
+      el('div', { class: 'sub' }, 'Rate ', liveU('rainRate', c.rainRate)),
+      'Yesterday ' + withUnit(L.totals.rain_yesterday, 'rain'),
+      'Month ' + fmt(L.totals.rain_month, 1) + ' · year ' + withUnit(L.totals.rain_year, 'rain', 0),
     ], spark(last24('rain'), '--rain', { bars: true })));
 
     tiles.push(tile('solar', 'Sun', live('radiation', c.radiation), ' ' + (S.units.radiation || ''), [
       el('div', { class: 'sub' }, 'UV ', live('UV', c.UV), isNum(c.UV) ? ' · ' + uvRisk(c.UV) : ''),
-      'Peaks today ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
+      'Peak ' + withUnit(today.radiation.max, 'radiation') + ' · UV ' + fmt(today.UV.max, 1),
     ], spark(last24('radiation'), '--sun', { lo: 0, fill: true })));
 
     // Not live: the console's own daily ET (dayET in loop packets) doesn't
     // match weewx's, which the charts and history use.
     tiles.push(tile('et', 'ET', fmt(today.ET.sum, 1), ' ' + (S.units.ET || ''), [
-      'Water lost today by evaporation and plants',
-      'Month ' + withUnit(L.totals.ET_month, 'ET', 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
+      'Lost to evaporation today',
+      'Month ' + fmt(L.totals.ET_month, 0) + ' · year ' + withUnit(L.totals.ET_year, 'ET', 0),
     ], spark(last24('ET'), '--et', { bars: true })));
 
     const it = L.trend.inTemp_1h;
@@ -1505,8 +1580,8 @@
     ['windGust_max', 'Strongest gust', 'windGust'],
     ['rain_maxsum', 'Wettest day', 'rain', 'day'],
     ['rainRate_max', 'Highest rain rate', 'rainRate'],
-    ['barometer_max', 'Highest pressure', 'barometer'],
-    ['barometer_min', 'Lowest pressure', 'barometer'],
+    ['barometer_max', 'Highest barometer', 'barometer'],
+    ['barometer_min', 'Lowest barometer', 'barometer'],
     ['outHumidity_min', 'Driest air', 'outHumidity'],
     ['radiation_max', 'Strongest sun', 'radiation'],
     ['UV_max', 'Highest UV', 'UV'],
@@ -1547,7 +1622,7 @@
     $('#records-all').replaceChildren(head, body);
 
     // Year by year, best of each column highlighted.
-    const cols = [['outTemp_max', 'High'], ['outTemp_min', 'Low'], ['windGust_max', 'Gust'], ['rain_maxsum', 'Wettest day'], ['rainRate_max', 'Rain rate'], ['barometer_max', 'Pressure max'], ['barometer_min', 'Pressure min'], ['radiation_max', 'Sun'], ['UV_max', 'UV']];
+    const cols = [['outTemp_max', 'High'], ['outTemp_min', 'Low'], ['windGust_max', 'Gust'], ['rain_maxsum', 'Wettest day'], ['rainRate_max', 'Rain rate'], ['barometer_max', 'Barometer max'], ['barometer_min', 'Barometer min'], ['radiation_max', 'Sun'], ['UV_max', 'UV']];
     const obsOf = Object.fromEntries(RECORDS.map(([k, , o]) => [k, o]));
     const best = {};
     for (const [k] of cols) {
@@ -1738,10 +1813,10 @@
 
     S.groups.now = new ChartGroup('now', [
       { el: $('#now-charts'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor'] },
-      { el: $('#now-charts-more'), panels: ['solar', 'uv', 'et'] },
+      { el: $('#now-charts-more'), panels: ['dew', 'solar', 'uv', 'et'] },
     ], { preset: '24h', onRange: (g) => { $('#now-range-title').textContent = g.title(); } });
     S.groups.charts = new ChartGroup('charts', [
-      { el: $('#charts-all'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor', 'solar', 'uv', 'et'] },
+      { el: $('#charts-all'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor', 'dew', 'solar', 'uv', 'et'] },
     ], {
       preset: '7d', tall: true,
       onRange: (g) => {
