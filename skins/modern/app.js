@@ -1070,7 +1070,8 @@
 
     const bf = beaufort(c.windSpeed);
     tiles.push(tile('wind', 'Wind', [live('windSpeed', c.windSpeed), el('span', { class: 'unit' }, '\u202f' + (S.units.windSpeed || '') + ' ', el('span', { 'data-live-dir': '', text: c.windSpeed > 0 ? c.windDirCompass || compass(c.windDir) : '' }))], null, [
-      el('div', { class: 'sub' }, 'Gusts ', liveU('windGust', c.windGust), bf ? ' · Beaufort ' + bf.force : ''),
+      el('div', { class: 'sub' }, 'Gusts ', liveU('windGust', c.windGust)),
+      bf ? 'Beaufort ' + bf.force + ' · ' + bf.name : '',
       'Max ' + withUnit(today.windGust.max, 'windGust') + (isNum(today.windGust.max) ? ' at ' + fTime(today.windGust.maxtime) : ''),
     ], spark(last24('windSpeed'), '--wind', { lo: 0, fill: true }), compassIcon(c.windSpeed > 0 ? c.windDir : null)));
 
