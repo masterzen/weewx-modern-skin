@@ -379,10 +379,14 @@
 
   const NO_TAIL = new Set(['rain', 'ET']);
   // Axis widths shared by all charts ("1046 mbar", "30 km/h"; "100%", "NNW").
-  const AXIS_LEFT = 52, AXIS_RIGHT = 40;
+  // On a phone every pixel counts: narrower axes, and no empty room on the
+  // right when a chart has no right-hand axis.
   const PCT_SPLITS = [0, 20, 40, 60, 80, 100];
-  // Same breakpoint as the two-column chart grid in app.css.
+  // Same breakpoints as app.css: the two-column chart grid, and phones.
   const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
+  const PHONE = matchMedia('(max-width: 760px)');
+  const axisLeft = () => (PHONE.matches ? 38 : 52);
+  const axisRight = (used) => (PHONE.matches ? (used ? 30 : 6) : 40);
   // The live end of the data: the last packet, else the last record.
   const liveEnd = () => Math.max(S.live.generated, S.loop ? S.loop.dateTime : 0);
 
@@ -545,7 +549,7 @@
     // day, days over a month, months over a year. Buckets follow local time.
     amounts(p, cols) {
       const span = this.to - this.from;
-      const plotWidth = Math.max(200, ((p.box && p.box.clientWidth) || 600) - AXIS_LEFT - AXIS_RIGHT);
+      const plotWidth = Math.max(200, ((p.box && p.box.clientWidth) || 600) - axisLeft() - axisRight(true));
       const maxBars = Math.max(8, Math.floor(plotWidth / 10));
       const minStep = this.res === 'day' ? DAY : this.res === 'hour' ? 3600 : 900;
       const steps = [900, 1800, 3600, 3 * 3600, 6 * 3600, DAY, WEEK, MONTH].filter((s) => s >= minStep);
@@ -673,7 +677,7 @@
           stroke: 'transparent', font: axisFont, grid: { stroke: grid, width: 1 }, ticks: { show: false },
           border: { show: true, stroke: ink2, width: 1 },
           // The same width on every chart, so their grids line up.
-          size: AXIS_LEFT,
+          size: axisLeft(),
           splits: (u, ai, min, max) => {
             const out = [];
             for (let v = min; v <= max + yStep / 1e6; v += yStep) out.push(Math.round(v / yStep) * yStep);
@@ -750,13 +754,13 @@
       };
       if (series.some((s) => s.scale === 'dir')) {
         scales.dir = { range: [0, 360] };
-        axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
+        axes.push({ scale: 'dir', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: axisRight(true),
           splits: () => [0, 90, 180, 270, 360], values: (u, splits) => splits.map((v) => ['N', 'E', 'S', 'W', 'N'][v / 90]) });
       }
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
         // Drawn by drawYLabels, above their line like the left ones.
-        axes.push({ scale: 'pct', side: 1, stroke: 'transparent', font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
+        axes.push({ scale: 'pct', side: 1, stroke: 'transparent', font: axisFont, grid: { show: false }, ticks: { show: false }, size: axisRight(true),
           splits: () => PCT_SPLITS, values: (u, splits) => splits.map((v) => String(v)) });
       }
 
@@ -769,9 +773,9 @@
         if (st >= 86400) return dtf({ weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(ts * 1000).replace(',', '');
         return fDayShort(ts) + ' ' + fTime(ts) + '–' + fTime(ts + st);
       };
-      // No right-hand axis: keep its room anyway, so every plot area has the
-      // same left and right edges.
-      if (axes.length === 2) axes.push({ side: 1, scale: 'y', show: true, size: AXIS_RIGHT, grid: { show: false }, ticks: { show: false }, values: () => [] });
+      // No right-hand axis: keep its room anyway on wider screens, so every
+      // plot area has the same left and right edges.
+      if (axes.length === 2) axes.push({ side: 1, scale: 'y', show: true, size: axisRight(false), grid: { show: false }, ticks: { show: false }, values: () => [] });
       const uSeries = [{ value: (u, ts) => (panel.amount ? amountTime(ts) : legendTime(ts, group.res)) }];
       for (const s of series) {
         const color = cssVar(s.color) || s.color;
@@ -1854,7 +1858,9 @@
       if (isFinite(a) && isFinite(b) && b >= a) S.groups.charts.setFixed(a / 1000, b / 1000 + 86400);
     });
     // One or two charts per row: rebuild them at their new size.
-    TWO_COLUMNS.addEventListener('change', () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild()));
+    const rebuildAll = () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild());
+    TWO_COLUMNS.addEventListener('change', rebuildAll);
+    PHONE.addEventListener('change', rebuildAll);
     // Redraw charts when the colour scheme changes (their colours are read once).
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Object.values(S.groups).forEach((g) => g.plots.length && g.rebuild()));
 
