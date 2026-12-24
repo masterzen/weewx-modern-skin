@@ -734,15 +734,17 @@
         ctx.textBaseline = 'bottom';
         const x = uu.bbox.left - 6 * r;
         for (const [v, text] of yLabels) ctx.fillText(text, x, uu.valToPos(v, 'y', true) - 1 * r);
-        // The unit right on top of the axis, lined up with its numbers.
-        const unitY = uu.bbox.top - 16 * r;
-        if (yUnit) ctx.fillText(yUnit, x, unitY);
-        // A percentage axis on the right, drawn the same way.
+        // The unit on the top number's line, just across the axis from it
+        // ("13 | °C"), so it reads with the number.
+        const unitY = uu.bbox.top - 1 * r;
+        if (yUnit) { ctx.textAlign = 'left'; ctx.fillText(yUnit, uu.bbox.left + 5 * r, unitY); }
+        // A percentage axis on the right, drawn the same way, mirrored.
         if (uu.scales.pct) {
-          const xr = uu.bbox.left + uu.bbox.width + 6 * r;
+          const xr = uu.bbox.left + uu.bbox.width;
           ctx.textAlign = 'left';
-          for (const v of PCT_SPLITS) ctx.fillText(String(v), xr, uu.valToPos(v, 'pct', true) - 1 * r);
-          ctx.fillText('%', xr, unitY);
+          for (const v of PCT_SPLITS) ctx.fillText(String(v), xr + 6 * r, uu.valToPos(v, 'pct', true) - 1 * r);
+          ctx.textAlign = 'right';
+          ctx.fillText('%', xr - 5 * r, unitY);
         }
         ctx.restore();
       };
@@ -825,8 +827,8 @@
         height: this.opts.tall ? 260 : 240,
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
-        // Room above the top line for its label and the unit.
-        padding: [30, 0, 0, 0],
+        // Room above the top line for its label and unit.
+        padding: [16, 0, 0, 0],
         legend: { live: true },
         cursor: {
           sync: { key: this.syncKey },

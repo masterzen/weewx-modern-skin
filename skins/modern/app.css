@@ -213,8 +213,8 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
 }
 .chart { position: relative; }
 /* Centred, right above its chart: it moves down into the room the chart
-   keeps for its unit, which sits on the left, away from the title. */
-.chart-title { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--ink2); margin: 0 0 -14px; position: relative; z-index: 1; pointer-events: none; }
+   keeps for its top number and unit, which sit on the left, away from it. */
+.chart-title { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--ink2); margin: 0 0 -6px; position: relative; z-index: 1; pointer-events: none; }
 .chart-title b { color: var(--ink); font-size: 14px; }
 .chart-title .total { color: var(--muted); }
 .more { border-top: 1px solid var(--line); padding-top: 10px; }
