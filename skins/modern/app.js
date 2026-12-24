@@ -734,17 +734,17 @@
         ctx.textBaseline = 'bottom';
         const x = uu.bbox.left - 6 * r;
         for (const [v, text] of yLabels) ctx.fillText(text, x, uu.valToPos(v, 'y', true) - 1 * r);
-        // The unit on the top number's line, just across the axis from it
-        // ("13 | °C"), so it reads with the number.
+        // The unit a space after the top number ("13 °C"). It sits above the
+        // plot, so it can run past the axis without touching it.
         const unitY = uu.bbox.top - 1 * r;
-        if (yUnit) { ctx.textAlign = 'left'; ctx.fillText(yUnit, uu.bbox.left + 5 * r, unitY); }
+        if (yUnit) { ctx.textAlign = 'left'; ctx.fillText(yUnit, x + 4 * r, unitY); }
         // A percentage axis on the right, drawn the same way, mirrored.
         if (uu.scales.pct) {
           const xr = uu.bbox.left + uu.bbox.width;
           ctx.textAlign = 'left';
           for (const v of PCT_SPLITS) ctx.fillText(String(v), xr + 6 * r, uu.valToPos(v, 'pct', true) - 1 * r);
           ctx.textAlign = 'right';
-          ctx.fillText('%', xr - 5 * r, unitY);
+          ctx.fillText('%', xr + 2 * r, unitY);
         }
         ctx.restore();
       };
