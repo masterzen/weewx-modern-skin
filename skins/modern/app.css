@@ -212,7 +212,8 @@ button.tile:hover .go, button.tile:focus-visible .go { opacity: 1; }
   .chart-stack .u-legend { margin-left: 0; }
 }
 .chart { position: relative; }
-.chart-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--ink2); margin: 6px 0 8px; }
+/* Centred, right above its chart. */
+.chart-title { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--ink2); margin: 0 0 2px; }
 .chart-title b { color: var(--ink); font-size: 14px; }
 .chart-title .total { color: var(--muted); }
 .more { border-top: 1px solid var(--line); padding-top: 10px; }

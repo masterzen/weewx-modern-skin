@@ -249,7 +249,7 @@
 
   const PANELS = {
     temp: {
-      title: 'Temperature', height: 210,
+      title: 'Temperature',
       fine: [{ key: 'outTemp', label: 'Outside', color: '--temp', width: 2.5, fill: true }],
       day: [
         { key: 'outTemp_max', label: 'High', color: '--temp', width: 1.5, band: 'outTemp_min' },
@@ -305,7 +305,7 @@
       zero: true,
     },
     rain: {
-      title: 'Rain', height: 130,
+      title: 'Rain',
       fine: [{ key: 'rain', label: 'Rain', color: '--rain', bars: true }],
       day: [{ key: 'rain', label: 'Rain', color: '--rain', bars: true }],
       zero: true, total: 'rain', amount: true,
@@ -320,13 +320,13 @@
       zero: true,
     },
     uv: {
-      title: 'UV index', height: 130,
+      title: 'UV index',
       fine: [{ key: 'UV', label: 'UV', color: '--uv', width: 2, fill: true }],
       day: [{ key: 'UV', label: 'Daily max', color: '--uv', width: 2, fill: true }],
       zero: true,
     },
     et: {
-      title: 'ET (evapotranspiration)', height: 130,
+      title: 'ET (evapotranspiration)',
       fine: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
       day: [{ key: 'ET', label: 'ET', color: '--et', bars: true }],
       zero: true, total: 'ET', amount: true,
@@ -380,6 +380,7 @@
   const NO_TAIL = new Set(['rain', 'ET']);
   // Axis widths shared by all charts ("1046 mbar", "30 km/h"; "100%", "NNW").
   const AXIS_LEFT = 52, AXIS_RIGHT = 40;
+  const PCT_SPLITS = [0, 20, 40, 60, 80, 100];
   // Same breakpoint as the two-column chart grid in app.css.
   const TWO_COLUMNS = matchMedia('(min-width: 1100px)');
   // The live end of the data: the last packet, else the last record.
@@ -733,12 +734,16 @@
         ctx.textBaseline = 'bottom';
         const x = uu.bbox.left - 6 * r;
         for (const [v, text] of yLabels) ctx.fillText(text, x, uu.valToPos(v, 'y', true) - 1 * r);
-        // The units, above the top labels: left for the main axis, right
-        // for a percentage axis.
-        const top = uu.bbox.top - 18 * r;
-        ctx.font = axisFont.replace(/^(\d+)px/, (m, n) => n * r + 'px').replace(/^/, '600 ');
-        if (yUnit) ctx.fillText(yUnit, x, top);
-        if (uu.scales.pct) { ctx.textAlign = 'left'; ctx.fillText('%', uu.bbox.left + uu.bbox.width + 6 * r, top); }
+        // The unit right on top of the axis, lined up with its numbers.
+        const unitY = uu.bbox.top - 16 * r;
+        if (yUnit) ctx.fillText(yUnit, x, unitY);
+        // A percentage axis on the right, drawn the same way.
+        if (uu.scales.pct) {
+          const xr = uu.bbox.left + uu.bbox.width + 6 * r;
+          ctx.textAlign = 'left';
+          for (const v of PCT_SPLITS) ctx.fillText(String(v), xr, uu.valToPos(v, 'pct', true) - 1 * r);
+          ctx.fillText('%', xr, unitY);
+        }
         ctx.restore();
       };
       if (series.some((s) => s.scale === 'dir')) {
@@ -748,8 +753,9 @@
       }
       if (series.some((s) => s.scale === 'pct')) {
         scales.pct = { range: [0, 100] };
-        axes.push({ scale: 'pct', side: 1, stroke: ink2, font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
-          values: (u, splits) => splits.map((v) => String(v)) });
+        // Drawn by drawYLabels, above their line like the left ones.
+        axes.push({ scale: 'pct', side: 1, stroke: 'transparent', font: axisFont, grid: { show: false }, ticks: { show: false }, size: AXIS_RIGHT,
+          splits: () => PCT_SPLITS, values: (u, splits) => splits.map((v) => String(v)) });
       }
 
       // Amount bars cover their own buckets: give each bar's time range.
@@ -813,11 +819,14 @@
       const u = new uPlot({
         width,
         // Two per row: the same height for all, so the rows line up.
-        height: TWO_COLUMNS.matches ? (this.opts.tall ? 260 : 240) : panel.height || (this.opts.tall ? 210 : 180),
+        // The same height for every chart and screen: on a phone a chart
+        // is as tall as on a desktop, and an empty one (no rain) isn't
+        // smaller than the others.
+        height: this.opts.tall ? 260 : 240,
         tzDate: (ts) => (S.tz ? uPlot.tzDate(new Date(ts * 1e3), S.tz) : new Date(ts * 1e3)),
         scales, axes, series: uSeries, bands,
         // Room above the top line for its label and the unit.
-        padding: [34, 0, 0, 0],
+        padding: [30, 0, 0, 0],
         legend: { live: true },
         cursor: {
           sync: { key: this.syncKey },
@@ -1813,11 +1822,11 @@
     setInterval(renderStatus, 1000);
 
     S.groups.now = new ChartGroup('now', [
-      { el: $('#now-charts'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor'] },
+      { el: $('#now-charts'), panels: ['temp', 'rain', 'press', 'wind', 'hum', 'indoor'] },
       { el: $('#now-charts-more'), panels: ['dew', 'solar', 'uv', 'et'] },
     ], { preset: '24h', onRange: (g) => { $('#now-range-title').textContent = g.title(); } });
     S.groups.charts = new ChartGroup('charts', [
-      { el: $('#charts-all'), panels: ['temp', 'hum', 'press', 'wind', 'rain', 'indoor', 'dew', 'solar', 'uv', 'et'] },
+      { el: $('#charts-all'), panels: ['temp', 'rain', 'press', 'wind', 'hum', 'indoor', 'dew', 'solar', 'uv', 'et'] },
     ], {
       preset: '7d', tall: true,
       onRange: (g) => {
